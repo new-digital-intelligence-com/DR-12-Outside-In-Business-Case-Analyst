@@ -10,7 +10,11 @@ export default function AppHeader() {
   return (
     <header className="print-hide border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-        <span className="text-sm font-semibold text-slate-800">AI Opportunity Assessment</span>
+        <div className="flex min-w-0 items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/ndi-logo.png" alt="New Digital Intelligence" width={1111} height={620} className="h-12 w-auto shrink-0" />
+          <span className="text-sm font-semibold text-slate-800">AI Opportunity Assessment</span>
+        </div>
         <div className="flex items-center gap-3">
           <AssistantToggle />
           {session ? (
