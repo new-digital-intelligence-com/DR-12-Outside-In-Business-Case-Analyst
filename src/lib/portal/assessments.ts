@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { FUNCTIONS } from "@/data/model";
 import { database, transaction } from "./db";
@@ -174,20 +174,27 @@ export function getAssessment(user: PortalUser, id: string): SavedAssessment {
   if (
     !row ||
     (user.role !== "analyst" &&
-      (row.client_id !== user.id || row.status !== "shared"))
+      (row.status !== "shared" ||
+        (row.client_id !== user.id && !settingsFor(id, user.id))))
   )
     throw new PortalError(
       404,
       "Assessment not found or access has been removed.",
     );
-  return fromRow(row);
+  return user.role === "client"
+    ? withSettings(fromRow(row), user)
+    : fromRow(row);
 }
 export function listAssessments(user: PortalUser): AssessmentSummary[] {
   const where =
-    user.role === "analyst" ? "" : " WHERE a.client_id=? AND a.status='shared'";
+    user.role === "analyst"
+      ? ""
+      : " WHERE a.status='shared' AND (a.client_id=? OR EXISTS (SELECT 1 FROM client_settings s WHERE s.assessment_id=a.id AND s.user_id=?))";
   const rows = database()
     .prepare(`${select}${where} ORDER BY a.updated_at DESC`)
-    .all(...(user.role === "analyst" ? [] : [user.id])) as unknown as Row[];
+    .all(
+      ...(user.role === "analyst" ? [] : [user.id, user.id]),
+    ) as unknown as Row[];
   return rows.map((row) => ({
     id: row.id,
     companyName: JSON.parse(row.data).input.companyName,
@@ -202,6 +209,11 @@ export function saveAssessment(
   id: string | null,
   body: Record<string, unknown>,
 ) {
+  if (user.role === "client") {
+    if (!id)
+      throw new PortalError(403, "Only analysts can create assessments.");
+    return transaction(() => saveSettings(getAssessment(user, id), user, body));
+  }
   return transaction(() => {
     const db = database();
     if (!id && user.role !== "analyst")
@@ -211,14 +223,6 @@ export function saveAssessment(
       throw new PortalError(
         409,
         "Someone saved a newer version. Reload the assessment before applying your changes.",
-      );
-    if (
-      user.role === "client" &&
-      ["clientId", "status", "logo"].some((k) => k in body)
-    )
-      throw new PortalError(
-        403,
-        "Only an analyst can change client access or branding.",
       );
     const data =
       body.data === undefined && previous
@@ -239,8 +243,6 @@ export function saveAssessment(
       body.status === undefined ? (previous?.status ?? "draft") : body.status;
     if (status !== "draft" && status !== "shared")
       throw new PortalError(400, "Invalid assessment status.");
-    if (status === "shared" && !clientId)
-      throw new PortalError(400, "Assign a client before sharing.");
     const logo =
       body.logo === undefined
         ? (previous?.logo ?? null)
@@ -271,6 +273,124 @@ export function saveAssessment(
       user.id,
       now,
     );
+    if (status === "draft")
+      db.prepare("DELETE FROM share_links WHERE assessment_id=?").run(
+        assessmentId,
+      );
     return getAssessment(user, assessmentId);
   });
+}
+
+type SettingsRow = { data: string; version: number; updated_at: string };
+function settingsFor(id: string, userId: string) {
+  return database()
+    .prepare(
+      "SELECT * FROM client_settings WHERE assessment_id=? AND user_id=?",
+    )
+    .get(id, userId) as SettingsRow | undefined;
+}
+function withSettings(
+  assessment: SavedAssessment,
+  user: PortalUser | null,
+): SavedAssessment {
+  const settings = user && settingsFor(assessment.id, user.id);
+  return {
+    ...assessment,
+    ...(settings
+      ? {
+          data: validateData(JSON.parse(settings.data)),
+          updatedAt: settings.updated_at,
+        }
+      : {}),
+    settingsVersion: settings?.version || 0,
+  };
+}
+function saveSettings(
+  assessment: SavedAssessment,
+  user: PortalUser,
+  body: Record<string, unknown>,
+) {
+  if (["clientId", "status", "logo"].some((k) => k in body))
+    throw new PortalError(
+      403,
+      "Only an analyst can change client access or branding.",
+    );
+  if (!userById(user.id)?.active)
+    throw new PortalError(401, "Please sign in again.");
+  if (
+    body.version !== assessment.version ||
+    (body.settingsVersion ?? 0) !== (assessment.settingsVersion ?? 0)
+  )
+    throw new PortalError(
+      409,
+      "A newer version is available. Reload before saving your settings.",
+    );
+  const data = validateData(body.data);
+  const version = (assessment.settingsVersion || 0) + 1;
+  const updatedAt = new Date().toISOString();
+  database()
+    .prepare(
+      `INSERT INTO client_settings(assessment_id,user_id,data,version,updated_at) VALUES(?,?,?,?,?)
+    ON CONFLICT(assessment_id,user_id) DO UPDATE SET data=excluded.data,version=excluded.version,updated_at=excluded.updated_at`,
+    )
+    .run(assessment.id, user.id, JSON.stringify(data), version, updatedAt);
+  return { ...assessment, data, settingsVersion: version, updatedAt };
+}
+
+export function createShareLink(user: PortalUser, id: string) {
+  if (user.role !== "analyst")
+    throw new PortalError(403, "NDI Sales Analyst access is required.");
+  return transaction(() => {
+    if (getAssessment(user, id).status !== "shared")
+      throw new PortalError(400, "Save this assessment as shared first.");
+    database()
+      .prepare(
+        "INSERT OR IGNORE INTO share_links(token,assessment_id) VALUES(?,?)",
+      )
+      .run(randomBytes(32).toString("base64url"), id);
+    return (
+      database()
+        .prepare("SELECT token FROM share_links WHERE assessment_id=?")
+        .get(id) as { token: string }
+    ).token;
+  });
+}
+
+export function getSharedAssessment(
+  token: string,
+  user: PortalUser | null = null,
+): SavedAssessment {
+  if (!/^[\w-]{43}$/.test(token))
+    throw new PortalError(404, "This assessment link is unavailable.");
+  const link = database()
+    .prepare("SELECT assessment_id FROM share_links WHERE token=?")
+    .get(token) as { assessment_id: string } | undefined;
+  const row =
+    link &&
+    (database()
+      .prepare(`${select} WHERE a.id=? AND a.status='shared'`)
+      .get(link.assessment_id) as Row | undefined);
+  if (!row)
+    throw new PortalError(
+      404,
+      "This assessment link is unavailable. Ask your analyst for a new link.",
+    );
+  const assessment = withSettings(fromRow(row), user);
+  // Shared links expose the business case, never account assignments or staff identifiers.
+  return {
+    ...assessment,
+    clientId: null,
+    clientName: null,
+    createdBy: "",
+    updatedBy: "",
+  };
+}
+export function saveSharedSettings(
+  token: string,
+  user: PortalUser,
+  body: Record<string, unknown>,
+) {
+  return transaction(() =>
+    saveSettings(getSharedAssessment(token, user), user, body),
+  );
 }

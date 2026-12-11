@@ -6,6 +6,7 @@ import type {
   AssessmentData,
   AssessmentSummary,
   SavedAssessment,
+  PortalUser,
 } from "@/lib/portal/types";
 import { DEFAULT_SOFTWARE } from "@/lib/software";
 import { portalFetch } from "@/lib/portal/client";
@@ -15,12 +16,81 @@ import AccountManagement from "./AccountManagement";
 import AssessmentEditor from "./AssessmentEditor";
 export default function AssessmentPortal() {
   const { session, loading } = useAuth();
+  const [share, setShare] = useState<string | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Read the link after hydration.
+    setShare(new URLSearchParams(window.location.search).get("share"));
+  }, []);
   if (loading)
     return (
       <p className="p-10 text-sm text-slate-500">Loading your workspace…</p>
     );
+  if (share) return <SharedWorkspace token={share} user={session} />;
   if (!session) return <PortalLogin />;
   return <Workspace key={session.id} user={session} />;
+}
+function SharedWorkspace({
+  token,
+  user,
+}: {
+  token: string;
+  user: PortalUser | null;
+}) {
+  const [assessment, setAssessment] = useState<SavedAssessment | null>(null);
+  const [draft, setDraft] = useState<AssessmentData | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void portalFetch<{ assessment: SavedAssessment }>(
+      `/api/shared/${encodeURIComponent(token)}`,
+    )
+      .then(({ assessment }) => {
+        if (!active) return;
+        try {
+          const key = `oia-client-draft:${token}`;
+          const pending = JSON.parse(localStorage.getItem(key) || "null");
+          if (
+            pending &&
+            pending.expires > Date.now() &&
+            pending.id === assessment.id
+          ) {
+            setDraft(pending.data);
+          } else localStorage.removeItem(key);
+        } catch {
+          /* Storage is optional; the in-page draft still works. */
+        }
+        setAssessment(assessment);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  return (
+    <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-7">
+      {user && (
+        <a className="mb-5 inline-block text-sm text-blue-700" href="/">
+          Your assessments
+        </a>
+      )}
+      {error ? (
+        <p role="alert" className="text-red-700">
+          {error}
+        </p>
+      ) : assessment ? (
+        <AssessmentEditor
+          initial={assessment}
+          initialDraft={draft}
+          user={user}
+          shareToken={token}
+        />
+      ) : (
+        <p>Loading your assessment…</p>
+      )}
+    </main>
+  );
 }
 function Workspace({
   user,

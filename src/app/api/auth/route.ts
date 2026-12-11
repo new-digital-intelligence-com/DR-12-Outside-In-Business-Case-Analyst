@@ -1,23 +1,27 @@
 import { NextResponse } from "next/server";
 import {
-  activate,
   apiError,
   authRateLimit,
   COOKIE,
   currentUser,
   googleLogin,
   logout,
-  passwordLogin,
   readJson,
   sameOrigin,
   sessionResponse,
 } from "@/lib/portal/security";
+import {
+  consumeEmailLink,
+  microsoftLogin,
+  requestEmailSignIn,
+} from "@/lib/portal/clientAuth";
 
 export async function GET(request: Request) {
   try {
     return NextResponse.json(
       {
         user: currentUser(request),
+        microsoftClientId: process.env.MICROSOFT_CLIENT_ID || null,
         googleClientId:
           process.env.GOOGLE_CLIENT_ID ||
           process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
@@ -37,12 +41,35 @@ export async function POST(request: Request) {
       request,
       String(body.email || body.token || body.credential || "invalid"),
     );
+    if (body.action === "email-link") {
+      await requestEmailSignIn(body.email, body.returnTo);
+      return NextResponse.json(
+        { ok: true },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (body.action === "email-complete") {
+      const result = consumeEmailLink(String(body.token || ""));
+      return sessionResponse(result.user, { returnTo: result.returnTo });
+    }
+    const browser =
+      request.headers
+        .get("cookie")
+        ?.split(";")
+        .map((v) => v.trim())
+        .find((v) => v.startsWith("oia_ms="))
+        ?.slice(7) || "";
     const user =
       body.action === "google"
         ? await googleLogin(body.credential)
-        : body.action === "activate"
-          ? await activate(String(body.token || ""), body.password)
-          : await passwordLogin(String(body.email || ""), body.password);
+        : body.action === "microsoft"
+          ? await microsoftLogin(body.credential, browser)
+          : null;
+    if (!user)
+      return NextResponse.json(
+        { error: "Use Google, Microsoft or an emailed sign-in link." },
+        { status: 400 },
+      );
     return sessionResponse(user);
   } catch (error) {
     return apiError(error);

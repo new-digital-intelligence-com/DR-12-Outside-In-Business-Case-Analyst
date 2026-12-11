@@ -31,6 +31,7 @@ export interface SavedAssessment {
   createdBy: string;
   updatedBy: string;
   updatedAt: string;
+  settingsVersion?: number;
 }
 export interface AssessmentSummary {
   id: string;

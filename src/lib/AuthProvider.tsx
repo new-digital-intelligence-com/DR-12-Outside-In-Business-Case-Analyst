@@ -11,6 +11,7 @@ interface AuthContextValue {
   session: PortalUser | null;
   loading: boolean;
   googleClientId: string | null;
+  microsoftClientId: string | null;
   signIn: (body: Record<string, unknown>) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -19,6 +20,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<PortalUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [microsoftClientId, setMicrosoftClientId] = useState<string | null>(
+    null,
+  );
   useEffect(() => {
     let active = true;
     const refresh = () =>
@@ -28,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (active) {
             setSession(data.user || null);
             setGoogleClientId(data.googleClientId || null);
+            setMicrosoftClientId(data.microsoftClientId || null);
           }
         })
         .catch(() => {
@@ -65,7 +70,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <AuthContext.Provider
-      value={{ session, loading, googleClientId, signIn, signOut }}
+      value={{
+        session,
+        loading,
+        googleClientId,
+        microsoftClientId,
+        signIn,
+        signOut,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -5,11 +5,13 @@ The production application is [outside-in-assessment on Railway](https://outside
 ## Accounts and client assessments
 
 - **NDI Sales Analyst:** verified Google Workspace users at `new-digital-intelligence.com` receive this role automatically. Analysts can research companies, create and edit assessments, manage client accounts, assign assessments and upload client logos.
-- **Client:** invited users can see only assessments assigned to them and marked Shared. They can review the business case, edit company inputs and assumptions, save changes and download the report. Drafts and other clients' assessments remain inaccessible.
+- **Client:** anyone holding a shared assessment link can review the business case, edit inputs and download a report without logging in. Saving settings requires Google, Microsoft or an emailed sign-in link. Each account saves its own settings; the analyst assessment and other clients' settings remain unchanged.
 
-An analyst creates a client in **Manage client accounts**, copies the activation link and shares it with the intended recipient. Links expire after seven days and can be used once; generating a new link invalidates the previous one. No invitation email is sent automatically. Clients can set a password, or use a matching invited Gmail/Google Workspace identity. An analyst can disable an account or issue a new activation link for password recovery.
+Clients register on first verified sign-in. Email links expire after 15 minutes, are stored hashed and work once. Password/activation sign-in has been replaced. NDI staff must use their verified NDI Google Workspace account. Microsoft identities are bound to their immutable tenant/object identifiers and never linked to existing accounts using a mutable email claim. Clients should use the same sign-in method to return to their saved settings. Analysts can still create accounts in advance or disable an account.
 
-Create an assessment through the research and process-mapping wizard, then save it. Under **Client access & branding**, assign a client, upload a PNG/JPEG/WebP logo (up to 1 MB), set availability to Shared and save. Copy the assessment link for the client. Sign-in is required. The first shared assessment is preserved as the original analyst version; subsequent saves keep revision history and reject conflicting edits. Downloads use the saved server version and include the logo and both business cases.
+Create an assessment through the research and process-mapping wizard, then save it. Under **Client access & branding**, optionally assign a client, upload a PNG/JPEG/WebP logo (up to 1 MB), set availability to Shared and save. **Copy client assessment link** creates an unguessable link. Previously copied account URLs are private workspace links; copy the new client link to enable anonymous review. Returning an assessment to Draft revokes its client link. The first shared version is preserved as the original analyst assessment. Client downloads can use unsaved inputs, validated and recalculated server-side, with the analyst's logo. Clicking Save settings temporarily retains the draft in that browser for up to 30 minutes so email sign-in can continue in another tab; a successful save clears it.
+
+The report contains one complete priority table with all 65 functions, the top ten marked, process metrics and **AI employee examples/templates to be reused**. Web and PDF use the same table.
 
 During research, **Fill missing fields manually** stops the current search and opens the editable profile without clearing available figures. Research gaps remain blank; an explicit zero is preserved as a real value. The form identifies missing required inputs, accepts either headcount or revenue per FTE, and derives the other where appropriate. The assistant receives missing values as unknown. The landing page is rendered per request so fresh page loads use the current release.
 
@@ -27,13 +29,16 @@ Run the Dockerfile on Node 24 with Chromium. The authenticated portal requires p
 
 Required settings:
 
-| Variable | Purpose |
-| --- | --- |
-| `GOOGLE_CLIENT_ID` | Existing Google OAuth Web application client ID; supplied to the browser at runtime. `NEXT_PUBLIC_GOOGLE_CLIENT_ID` remains a compatibility fallback. |
-| `APP_ORIGIN` | `https://outside-in-assessment-production.up.railway.app`; checked on state-changing requests. |
-| `NDI_EMAIL_DOMAINS` | `new-digital-intelligence.com` by default; exact comma-separated Workspace domains eligible for analyst access. |
+| Variable              | Purpose                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID`    | Existing Google OAuth Web application client ID; supplied to the browser at runtime. `NEXT_PUBLIC_GOOGLE_CLIENT_ID` remains a compatibility fallback.             |
+| `MICROSOFT_CLIENT_ID` | Entra app `52591f15-648f-4830-a46a-48cb95fc81de`, registered in NDI tenant `3de8d36f-ea18-45fc-bed4-30843c969a17`; supports organizational and personal accounts. |
+| `APP_ORIGIN`          | `https://outside-in-assessment-production.up.railway.app`; checked on state-changing requests.                                                                    |
+| `NDI_EMAIL_DOMAINS`   | `new-digital-intelligence.com` by default; exact comma-separated Workspace domains eligible for analyst access.                                                   |
 
 The OAuth client's authorized JavaScript origin must include the production HTTPS origin above. Google Identity Services uses its popup credential flow, so no redirect URI or client secret is needed. The server verifies Google signatures, audience, issuer, expiration, verified email and Workspace domain before granting access. Authentication uses opaque, hashed server sessions with Secure/HttpOnly cookies; client-side identity decoding is not authorization. Sessions expire after seven days and disabling an account revokes access immediately.
+
+Google's OAuth audience must allow external clients. Microsoft uses MSAL Browser authorization-code/PKCE with SPA callback `https://outside-in-assessment-production.up.railway.app/auth/microsoft`, requesting only sign-in/profile/email scopes. No Microsoft client secret is needed. The server independently verifies token signature, audience, tenant issuer, expiration and a single-use nonce bound to an HttpOnly browser cookie. The redirect bridge is isolated from the application shell. Shared pages have no-referrer and noindex headers; authenticated settings endpoints enforce same-origin requests and access checks.
 
 Optional integrations:
 
@@ -41,7 +46,7 @@ Optional integrations:
 - `AI_EMPLOYEES_API_KEY`: refreshes NDI AI Employee names and demo links from the Sales Coach. Without it, the bundled public catalogue is used. Mapping lives in `src/data/aiEmployeeMap.ts`; refresh the fallback with `npm run ai-employees:snapshot`.
 - `SAVED_RESEARCH_DIR`: research cache directory, defaulting to the Railway volume. Saved research suggestions are shared among analysts only.
 - `CHROMIUM_PATH`: browser executable for PDF generation; the Dockerfile sets `/usr/bin/chromium`.
-- `GMAIL_USER` / `GMAIL_APP_PASSWORD`: retained for the legacy analyst-only report-email endpoint. The client portal downloads reports and does not send emails automatically.
+- `GMAIL_USER` / `GMAIL_APP_PASSWORD`: required for the client's **Email me a sign-in link** action and retained for the legacy analyst report-email endpoint. No invitation or report is emailed automatically.
 
 ## Validation and code map
 
@@ -53,6 +58,6 @@ npm run typecheck
 npm run build
 ```
 
-These commands check the source without starting a local website. Tests cover Google identity restrictions, account activation, session revocation, per-client authorization, shared/draft visibility, original versions, concurrent saves, input validation, persistence and software cash flows.
+These commands check the source without starting a local website. Tests cover Google role restrictions, email verification/replay/expiry, Microsoft identity isolation, session revocation, anonymous shared access, per-client settings, link revocation, original versions, concurrent saves, input validation, persistence and software cash flows.
 
 `src/lib/portal/` owns storage, authentication and authorization. `/api/assessments/[id]/pdf` fetches the authorized saved assessment and calculates the report server-side. `src/lib/pdf.ts` renders the temporary internal `/print/[token]` report with Chromium. `src/lib/calc.ts` and `src/data/model-data.json` retain the original spreadsheet-based process model; `src/lib/assistant/` owns the grounded assistant.

@@ -148,12 +148,7 @@ after(() => {
 test("only verified, exact NDI Workspace domains automatically receive analyst access", () => {
   assert.equal(analyst.role, "analyst");
   for (const p of [
-    payload("outsider@gmail.com"),
     payload("fake@new-digital-intelligence.com"),
-    payload(
-      "fake@new-digital-intelligence.com.attacker.test",
-      "new-digital-intelligence.com.attacker.test",
-    ),
     {
       ...payload(
         "unverified@new-digital-intelligence.com",
@@ -163,6 +158,19 @@ test("only verified, exact NDI Workspace domains automatically receive analyst a
     },
   ])
     assert.throws(() => acceptGoogleIdentity(p), PortalError);
+  assert.equal(
+    acceptGoogleIdentity(payload("outsider@gmail.com")).role,
+    "client",
+  );
+  assert.equal(
+    acceptGoogleIdentity(
+      payload(
+        "fake@new-digital-intelligence.com.attacker.test",
+        "new-digital-intelligence.com.attacker.test",
+      ),
+    ).role,
+    "client",
+  );
   assert.equal(
     acceptGoogleIdentity(payload(analyst.email, "new-digital-intelligence.com"))
       .id,
@@ -296,7 +304,7 @@ test("drafts, sharing, client edits and original snapshots enforce account bound
         .prepare("SELECT count(*) AS n FROM revisions WHERE assessment_id=?")
         .get(a.id) as { n: number }
     ).n,
-    3,
+    2,
   );
   a = saveAssessment(analyst, a.id, { version: a.version, status: "draft" });
   assert.throws(() => getAssessment(client, a.id), PortalError);

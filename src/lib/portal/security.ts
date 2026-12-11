@@ -45,7 +45,9 @@ interface UserRow {
 export function publicUser(row: UserRow): PortalUser {
   return {
     id: row.id,
-    email: row.email,
+    email: row.email.endsWith("@identity.invalid")
+      ? "Microsoft account"
+      : row.email,
     name: row.name,
     role: row.role,
     active: !!row.active,
@@ -166,9 +168,12 @@ export function newSession(user: PortalUser) {
   );
   return value;
 }
-export function sessionResponse(user: PortalUser) {
+export function sessionResponse(
+  user: PortalUser,
+  extra: Record<string, unknown> = {},
+) {
   const response = NextResponse.json(
-    { user },
+    { ...extra, user },
     { headers: { "Cache-Control": "no-store" } },
   );
   response.cookies.set(COOKIE, newSession(user), {
@@ -244,7 +249,7 @@ export async function activate(value: string, password: unknown) {
 }
 
 // Only verified Workspace membership can automatically create an NDI analyst account.
-// Invited external Google users must use Gmail/Workspace, or activate by invitation first.
+// External clients can register with an authoritative Google email identity.
 export function acceptGoogleIdentity(payload: TokenPayload): PortalUser {
   const email = payload.email?.toLowerCase();
   if (!email || !payload.email_verified || !payload.sub)
@@ -259,17 +264,33 @@ export function acceptGoogleIdentity(payload: TokenPayload): PortalUser {
       isNdiEmail(email) &&
       !!payload.hd &&
       ndiDomains().includes(payload.hd.toLowerCase());
-    if (!user && ndi) {
+    if (isNdiEmail(email) && !ndi)
+      throw new PortalError(
+        403,
+        "Use your verified NDI Google Workspace account.",
+      );
+    if (!payload.hd && !email.endsWith("@gmail.com"))
+      throw new PortalError(
+        403,
+        "Use an emailed sign-in link to verify this email address.",
+      );
+    if (!user) {
       const id = randomUUID();
       db.prepare(
         "INSERT INTO users(id,email,name,role,google_sub) VALUES(?,?,?,?,?)",
-      ).run(id, email, payload.name || email, "analyst", payload.sub);
+      ).run(
+        id,
+        email,
+        payload.name || email,
+        ndi ? "analyst" : "client",
+        payload.sub,
+      );
       user = userById(id);
     }
     if (!user?.active)
       throw new PortalError(
         403,
-        "This account has not been granted access. Ask your NDI analyst for an invitation.",
+        "This account is disabled. Contact your NDI analyst.",
       );
     if (user.role === "analyst" && !ndi)
       throw new PortalError(

@@ -32,6 +32,11 @@ export function database() {
     CREATE TABLE IF NOT EXISTS assessments (id TEXT PRIMARY KEY, data TEXT NOT NULL, baseline TEXT, client_id TEXT REFERENCES users(id), logo TEXT, status TEXT NOT NULL DEFAULT 'draft', version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL REFERENCES users(id), updated_by TEXT NOT NULL REFERENCES users(id), updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS revisions (assessment_id TEXT NOT NULL REFERENCES assessments(id), version INTEGER NOT NULL, data TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, PRIMARY KEY(assessment_id, version));
     CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS share_links (token TEXT PRIMARY KEY, assessment_id TEXT UNIQUE NOT NULL REFERENCES assessments(id));
+    CREATE TABLE IF NOT EXISTS client_settings (assessment_id TEXT NOT NULL, user_id TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(assessment_id,user_id));
+    CREATE TABLE IF NOT EXISTS email_signins (hash TEXT PRIMARY KEY, email TEXT NOT NULL, return_to TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS oauth_states (hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, return_to TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS microsoft_identities (subject TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id));
   `);
   databases.set(filename, db);
   return db;

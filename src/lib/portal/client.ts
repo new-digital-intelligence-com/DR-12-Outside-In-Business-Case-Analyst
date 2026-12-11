@@ -17,10 +17,23 @@ export async function portalFetch<T>(
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data as T;
 }
-export async function downloadAssessment(id: string, original = false) {
+export async function downloadAssessment(
+  id: string,
+  original = false,
+  shareToken?: string,
+  data?: unknown,
+) {
   const response = await fetch(
-    `/api/assessments/${id}/pdf${original ? "?version=original" : ""}`,
-    { method: "POST" },
+    shareToken
+      ? `/api/shared/${shareToken}/pdf`
+      : `/api/assessments/${id}/pdf${original ? "?version=original" : ""}`,
+    shareToken
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ original, data }),
+        }
+      : { method: "POST" },
   );
   if (!response.ok) {
     const data = await response.json();

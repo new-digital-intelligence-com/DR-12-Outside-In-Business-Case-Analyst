@@ -4,7 +4,6 @@ import { database, transaction } from "@/lib/portal/db";
 import {
   apiError,
   findUser,
-  inviteUser,
   isNdiEmail,
   PortalError,
   publicUser,
@@ -56,7 +55,7 @@ export async function POST(request: Request) {
     if (findUser(email))
       throw new PortalError(
         409,
-        "This account already exists. Use its activation link action if needed.",
+        "This account already exists. The client can request an emailed sign-in link.",
       );
     const id = randomUUID();
     database()
@@ -64,7 +63,6 @@ export async function POST(request: Request) {
       .run(id, email, name, role);
     return NextResponse.json({
       user: publicUser(userById(id)!),
-      activationToken: inviteUser(id),
     });
   } catch (error) {
     return apiError(error);
@@ -77,14 +75,6 @@ export async function PATCH(request: Request) {
     const body = await readJson(request, 4000);
     const user = userById(String(body.id || ""));
     if (!user) throw new PortalError(404, "Account not found.");
-    if (body.action === "invite") {
-      if (!user.active)
-        throw new PortalError(
-          400,
-          "Enable this account before creating an activation link.",
-        );
-      return NextResponse.json({ activationToken: inviteUser(user.id) });
-    }
     const role = body.role === undefined ? user.role : body.role;
     const active = body.active === undefined ? !!user.active : body.active;
     if (

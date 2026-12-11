@@ -11,7 +11,6 @@ export default function AccountManagement({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("client");
-  const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = () =>
@@ -24,15 +23,8 @@ export default function AccountManagement({
   async function action(method: string, body: unknown) {
     setBusy(true);
     setError("");
-    setLink("");
     try {
-      const data = await portalFetch<{ activationToken?: string }>(
-        "/api/users",
-        method,
-        body,
-      );
-      if (data.activationToken)
-        setLink(`${window.location.origin}/#activate=${data.activationToken}`);
+      await portalFetch("/api/users", method, body);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -46,7 +38,9 @@ export default function AccountManagement({
         <h1 className="text-2xl font-semibold">Accounts &amp; roles</h1>
         <p className="mt-2 text-sm text-slate-500">
           NDI Workspace colleagues receive analyst access on first sign-in.
-          Invite clients here, then assign their assessment.
+          Clients register when they save settings using Google, Microsoft or an
+          emailed sign-in link. You can also create a client account here in
+          advance.
         </p>
       </div>
       <form
@@ -87,36 +81,9 @@ export default function AccountManagement({
           </select>
         </label>
         <button disabled={busy} className="portal-primary self-end">
-          Create account &amp; activation link
+          Create account
         </button>
       </form>
-      {link && (
-        <div className="rounded-xl bg-blue-50 p-4">
-          <p className="text-sm font-medium">
-            Activation link — valid for 7 days, usable once
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            Share privately with the account holder. No email has been sent.
-          </p>
-          <input
-            aria-label="Activation link"
-            readOnly
-            value={link}
-            className="portal-input mt-3"
-            onFocus={(e) => e.target.select()}
-          />
-          <button
-            className="portal-secondary mt-2"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(link)
-                .catch(() => setError("Select and copy the link above."))
-            }
-          >
-            Copy activation link
-          </button>
-        </div>
-      )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -148,15 +115,6 @@ export default function AccountManagement({
                 <option value="client">{ROLE_LABELS.client}</option>
                 <option value="analyst">{ROLE_LABELS.analyst}</option>
               </select>
-              <button
-                disabled={busy || !u.active}
-                className="portal-secondary"
-                onClick={() =>
-                  void action("PATCH", { id: u.id, action: "invite" })
-                }
-              >
-                New activation link
-              </button>
               <button
                 disabled={busy || u.id === currentUser.id}
                 className="portal-secondary"
