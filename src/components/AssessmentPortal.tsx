@@ -1,0 +1,182 @@
+"use client";
+/* eslint-disable @next/next/no-html-link-for-pages -- Full navigation reloads the account-scoped workspace and honors unsaved-change prompts. */
+import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/AuthProvider";
+import type {
+  AssessmentData,
+  AssessmentSummary,
+  SavedAssessment,
+} from "@/lib/portal/types";
+import { DEFAULT_SOFTWARE } from "@/lib/software";
+import { portalFetch } from "@/lib/portal/client";
+import PortalLogin from "./PortalLogin";
+import AssessmentWizard from "./AssessmentWizard";
+import AccountManagement from "./AccountManagement";
+import AssessmentEditor from "./AssessmentEditor";
+export default function AssessmentPortal() {
+  const { session, loading } = useAuth();
+  if (loading)
+    return (
+      <p className="p-10 text-sm text-slate-500">Loading your workspace…</p>
+    );
+  if (!session) return <PortalLogin />;
+  return <Workspace key={session.id} user={session} />;
+}
+function Workspace({
+  user,
+}: {
+  user: NonNullable<ReturnType<typeof useAuth>["session"]>;
+}) {
+  const [view, setView] = useState("list");
+  const [assessment, setAssessment] = useState<SavedAssessment | null>(null);
+  const [items, setItems] = useState<AssessmentSummary[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get("assessment");
+    const next = query.get("view");
+    async function load() {
+      try {
+        if (id) {
+          const d = await portalFetch<{ assessment: SavedAssessment }>(
+            `/api/assessments/${encodeURIComponent(id)}`,
+          );
+          if (active) {
+            setAssessment(d.assessment);
+            setView("assessment");
+          }
+        } else if (next === "accounts" && user.role === "analyst") {
+          if (active) setView("accounts");
+        } else {
+          const d = await portalFetch<{ assessments: AssessmentSummary[] }>(
+            "/api/assessments",
+          );
+          if (active) setItems(d.assessments);
+        }
+      } catch (e) {
+        if (active) setError((e as Error).message);
+      } finally {
+        if (active) setBusy(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [user.role]);
+  async function create(data: AssessmentData) {
+    setBusy(true);
+    setError("");
+    try {
+      const d = await portalFetch<{ assessment: SavedAssessment }>(
+        "/api/assessments",
+        "POST",
+        { data: { ...data, software: DEFAULT_SOFTWARE } },
+      );
+      setAssessment(d.assessment);
+      setView("assessment");
+      window.history.replaceState(null, "", `/?assessment=${d.assessment.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-7">
+      <nav className="mb-7 flex flex-wrap gap-4 text-sm">
+        <a href="/" className="font-medium text-blue-700">
+          Assessments
+        </a>
+        {user.role === "analyst" && (
+          <a href="/?view=accounts" className="text-slate-600">
+            Accounts &amp; roles
+          </a>
+        )}
+      </nav>
+      {error && (
+        <p
+          role="alert"
+          className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
+      {busy && (
+        <p role="status" className="mb-5 text-sm text-slate-500">
+          Working…
+        </p>
+      )}
+      {view === "accounts" && <AccountManagement currentUser={user} />}
+      {view === "new" && <AssessmentWizard onComplete={create} saving={busy} />}
+      {view === "assessment" && assessment && (
+        <AssessmentEditor
+          key={assessment.id}
+          initial={assessment}
+          user={user}
+        />
+      )}
+      {view === "list" && (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold tracking-widest text-blue-700">
+                TRANSFORMATION WORKSPACE
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold">
+                {user.role === "analyst"
+                  ? "Client assessments"
+                  : "Your assessments"}
+              </h1>
+              <p className="mt-3 text-sm text-slate-500">
+                {user.role === "analyst"
+                  ? "Build a business case, add client branding and share it for review."
+                  : "Review your business case, update the inputs and download your report."}
+              </p>
+            </div>
+            {user.role === "analyst" && (
+              <button className="portal-primary" onClick={() => setView("new")}>
+                + New assessment
+              </button>
+            )}
+          </div>
+          {!busy && items.length === 0 && (
+            <div className="mt-8 rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
+              {user.role === "analyst"
+                ? "Create your first client assessment to get started."
+                : "Your analyst has not shared an assessment with this account yet."}
+            </div>
+          )}
+          <div className="mt-7 grid gap-4 md:grid-cols-2">
+            {items.map((item) => (
+              <a
+                key={item.id}
+                href={`/?assessment=${item.id}`}
+                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-blue-600"
+              >
+                <div className="flex justify-between gap-3">
+                  <h2 className="text-lg font-semibold">{item.companyName}</h2>
+                  <span className="text-xs text-blue-700">
+                    {item.status === "shared" ? "Shared" : "Draft"}
+                  </span>
+                </div>
+                <p className="mt-3 text-sm text-slate-500">
+                  {item.clientName || "No client assigned"}
+                </p>
+                <p className="mt-5 text-xs text-slate-400">
+                  Version {item.version} ·{" "}
+                  {new Date(item.updatedAt).toLocaleDateString()}
+                </p>
+                <span className="mt-4 block text-sm font-medium text-blue-700">
+                  Open assessment →
+                </span>
+              </a>
+            ))}
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

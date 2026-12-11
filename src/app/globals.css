@@ -46,6 +46,9 @@ body {
   section.print-breakable {
     break-inside: auto;
   }
+  .software-business-case {
+    break-before: page;
+  }
   tr {
     break-inside: avoid;
   }
@@ -53,4 +56,11 @@ body {
 
 /* NDI website identity: official asset and Mona Sans. */
 body{font-family:var(--font-mona-sans),system-ui,sans-serif}
+.portal-label { display:block; font-size:12px; font-weight:500; color:#475569; }
+.portal-input { display:block; width:100%; min-width:0; margin-top:6px; border:1px solid #cdd8e8; border-radius:8px; background:white; padding:9px 11px; font-size:14px; color:#0f172a; }
+.portal-input:focus { outline:2px solid #93b4e5; outline-offset:1px; }
+.portal-primary,.portal-secondary { display:inline-flex; align-items:center; justify-content:center; border-radius:8px; padding:10px 15px; font-size:13px; font-weight:500; cursor:pointer; }
+.portal-primary { background:#002a6c; color:white; border:1px solid #002a6c; }
+.portal-secondary { background:white; color:#334155; border:1px solid #cdd8e8; }
+button:disabled,select:disabled { opacity:.5; cursor:not-allowed; }
 @theme { --color-blue-600:#002a6c; --color-blue-700:#00245c; --color-blue-50:#e8f0fa; --color-blue-100:#dfeaf6; --color-slate-50:#fbfcfe; --color-slate-200:#cdd8e8; }

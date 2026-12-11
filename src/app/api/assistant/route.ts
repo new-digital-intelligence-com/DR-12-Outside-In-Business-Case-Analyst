@@ -1,5 +1,6 @@
 import { getAiEmployeeLinks } from '@/lib/aiEmployees';
 import { createAssistantHandler } from '@/lib/assistant/handler';
+import { apiError, requireUser } from '@/lib/portal/security';
 
 /**
  * The read-only assessment assistant in the sidebar. POST answers a question grounded in the
@@ -8,10 +9,12 @@ import { createAssistantHandler } from '@/lib/assistant/handler';
  */
 const handler = createAssistantHandler({ getAiEmployeeLinks });
 
-export async function GET() {
+export async function GET(request: Request) {
+  try { requireUser(request); } catch (error) { return apiError(error); }
   return handler.GET();
 }
 
 export async function POST(request: Request) {
+  try { requireUser(request); } catch (error) { return apiError(error); }
   return handler.POST(request);
 }

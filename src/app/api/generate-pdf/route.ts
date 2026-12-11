@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateReportPdf } from '@/lib/pdf';
 import { attachmentDisposition, reportFilename } from '@/lib/reportFile';
 import type { AssessmentResult, CompanyInput } from '@/lib/types';
+import { apiError, requireUser, sameOrigin } from '@/lib/portal/security';
 
 export async function POST(req: NextRequest) {
+  try { sameOrigin(req); requireUser(req, true); } catch (error) { return apiError(error); }
   const body = (await req.json().catch(() => null)) as
     | { input?: CompanyInput; result?: AssessmentResult }
     | null;

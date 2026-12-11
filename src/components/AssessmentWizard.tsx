@@ -10,6 +10,7 @@ import ResearchStep from '@/components/ResearchStep';
 import FteMappingStep from '@/components/FteMappingStep';
 import ResultsStep from '@/components/ResultsStep';
 import { publishAssessment } from '@/lib/assistantStore';
+import type { AssessmentData } from '@/lib/portal/types';
 
 const EMPTY_INPUT: CompanyInput = {
   companyName: '',
@@ -25,7 +26,7 @@ const EMPTY_INPUT: CompanyInput = {
 
 type Step = 0 | 1 | 2 | 3;
 
-export default function AssessmentWizard() {
+export default function AssessmentWizard({ onComplete, saving }: { onComplete: (data: AssessmentData) => Promise<void>; saving: boolean }) {
   const [step, setStep] = useState<Step>(0);
   const [input, setInput] = useState<CompanyInput>(EMPTY_INPUT);
   /** The company with saved research picked from the suggestions, if any. */
@@ -95,6 +96,8 @@ export default function AssessmentWizard() {
           <ResultsStep
             input={input}
             result={result}
+            onSave={() => void onComplete({ input, assumptions, parameters })}
+            saving={saving}
             onBack={() => setStep(2)}
             onRestart={() => {
               setInput(EMPTY_INPUT);

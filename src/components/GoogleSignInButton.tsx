@@ -3,9 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 import { useAuth } from '@/lib/AuthProvider';
-import { decodeGoogleCredential } from '@/lib/auth';
-
-const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
 declare global {
   interface Window {
@@ -24,7 +21,8 @@ declare global {
 }
 
 export default function GoogleSignInButton() {
-  const { signIn } = useAuth();
+  const { signIn, googleClientId: CLIENT_ID } = useAuth();
+  const [error, setError] = useState('');
   const buttonRef = useRef<HTMLDivElement>(null);
   const [scriptReady, setScriptReady] = useState(false);
 
@@ -32,7 +30,7 @@ export default function GoogleSignInButton() {
     if (!scriptReady || !CLIENT_ID || !buttonRef.current || !window.google) return;
     window.google.accounts.id.initialize({
       client_id: CLIENT_ID,
-      callback: (response) => signIn(decodeGoogleCredential(response.credential)),
+      callback: (response) => { setError(''); void signIn({ action: 'google', credential: response.credential }).catch(err => setError(err.message)); },
     });
     window.google.accounts.id.renderButton(buttonRef.current, {
       theme: 'outline',
@@ -41,7 +39,7 @@ export default function GoogleSignInButton() {
       shape: 'pill',
       locale: 'en', // match the app, not the browser's language
     });
-  }, [scriptReady, signIn]);
+  }, [scriptReady, signIn, CLIENT_ID]);
 
   if (!CLIENT_ID) {
     return (
@@ -59,9 +57,10 @@ export default function GoogleSignInButton() {
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="afterInteractive"
-        onLoad={() => setScriptReady(true)}
+        onReady={() => setScriptReady(true)}
       />
       <div ref={buttonRef} />
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </>
   );
 }

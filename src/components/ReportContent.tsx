@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- Client logos are validated inline images used by Chromium printing. */
 import type { AiEmployeeLinks, AssessmentResult, CompanyInput } from '@/lib/types';
 import BusinessCaseSummary from './BusinessCaseSummary';
 import PriorityMatrix from './PriorityMatrix';
@@ -6,6 +7,8 @@ import MonthlyChart from './MonthlyChart';
 import AiEmployeeTag from './AiEmployeeTag';
 import AiOpportunityTable from './AiOpportunityTable';
 import { formatEur, formatFte, formatPct } from '@/lib/format';
+import SoftwareBusinessCase from './SoftwareBusinessCase';
+import type { SoftwareParameters } from '@/lib/software';
 
 /** Says so when the figures are the illustrative example data, so the report isn't read as the
  * company's own numbers. */
@@ -22,16 +25,21 @@ export default function ReportContent({
   input,
   result,
   aiEmployees,
+  logo,
+  software,
 }: {
   input: CompanyInput;
   result: AssessmentResult;
   /** NDI AI Employees per sub-function; their column and section are left out until these arrive. */
   aiEmployees?: AiEmployeeLinks | null;
+  logo?: string | null;
+  software?: SoftwareParameters;
 }) {
   const topFunctions = [...result.functions].sort((a, b) => a.priorityRank - b.priorityRank).slice(0, 10);
 
   return (
     <div id="report-root" className="space-y-8 bg-slate-50 p-1">
+      {logo && <img src={logo} alt={`${input.companyName} logo`} className="hidden h-16 max-w-64 object-contain print:block" />}
       <div className="hidden print:block">
         <h2 className="text-lg font-semibold text-slate-900">{input.companyName} — AI Opportunity Assessment</h2>
         <p className="mt-1 text-sm text-slate-500">
@@ -40,6 +48,8 @@ export default function ReportContent({
         <ExampleDataNote input={input} />
       </div>
       <section>
+        <p className="text-xs font-semibold tracking-widest text-blue-700">BUSINESS CASE / 01</p>
+        <h2 className="mb-4 mt-1 text-xl font-semibold">Agentic process transformation</h2>
         <BusinessCaseSummary result={result} />
       </section>
 
@@ -129,6 +139,8 @@ export default function ReportContent({
           </table>
         </div>
       </section>
+
+      <SoftwareBusinessCase input={input} parameters={software} />
 
       {aiEmployees && (
         <section

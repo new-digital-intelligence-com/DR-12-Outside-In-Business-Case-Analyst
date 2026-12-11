@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import type { AiEmployeeLinks, AssessmentResult, CompanyInput } from '@/lib/types';
 import ReportContent, { ExampleDataNote } from './ReportContent';
-import ExportPdfButton from './ExportPdfButton';
 import { formatEur } from '@/lib/format';
 
 // One request per page load: the links only change when NDI's AI Employees catalogue does.
@@ -25,11 +24,15 @@ export default function ResultsStep({
   result,
   onBack,
   onRestart,
+  onSave,
+  saving,
 }: {
   input: CompanyInput;
   result: AssessmentResult;
   onBack: () => void;
   onRestart: () => void;
+  onSave: () => void;
+  saving: boolean;
 }) {
   const [aiEmployees, setAiEmployees] = useState<AiEmployeeLinks | null>(null);
 
@@ -54,7 +57,7 @@ export default function ResultsStep({
           <ExampleDataNote input={input} />
         </div>
         <div className="flex gap-3">
-          <ExportPdfButton input={input} result={result} />
+          <button onClick={onSave} disabled={saving} className="portal-primary">{saving ? 'Saving…' : 'Save assessment & continue'}</button>
         </div>
       </div>
 

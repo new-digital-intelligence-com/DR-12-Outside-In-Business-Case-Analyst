@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { apiError, requireUser, sameOrigin } from '@/lib/portal/security';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
@@ -383,6 +384,7 @@ async function researchCandidate(companyName: string, picked: CompanyCandidate, 
 }
 
 export async function POST(req: NextRequest) {
+  try { sameOrigin(req); requireUser(req, true); } catch (error) { return apiError(error); }
   const body = (await req.json().catch(() => null)) as {
     companyName?: unknown;
     confirmedCandidate?: CompanyCandidate;

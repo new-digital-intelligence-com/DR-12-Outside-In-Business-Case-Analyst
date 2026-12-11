@@ -3,6 +3,7 @@ import { gmailConfigured, sendGmail } from '@/lib/gmail';
 import { generateReportPdf } from '@/lib/pdf';
 import { reportFilename } from '@/lib/reportFile';
 import type { AssessmentResult, CompanyInput } from '@/lib/types';
+import { apiError, requireUser, sameOrigin } from '@/lib/portal/security';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -12,6 +13,7 @@ function escapeHtml(text: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  try { sameOrigin(req); requireUser(req, true); } catch (error) { return apiError(error); }
   const body = (await req.json().catch(() => null)) as
     | { email?: unknown; consent?: unknown; input?: CompanyInput; result?: AssessmentResult }
     | null;

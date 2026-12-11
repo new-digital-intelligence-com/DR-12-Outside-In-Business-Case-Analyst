@@ -1,0 +1,42 @@
+import type { CompanyInput, FunctionAssumption, Parameters } from "../types";
+import type { SoftwareParameters } from "../software";
+
+export type Role = "analyst" | "client";
+export const ROLE_LABELS: Record<Role, string> = {
+  analyst: "NDI Sales Analyst",
+  client: "Client",
+};
+export interface PortalUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  active: boolean;
+}
+export interface AssessmentData {
+  input: CompanyInput;
+  assumptions: FunctionAssumption[];
+  parameters: Parameters;
+  software?: SoftwareParameters;
+}
+export interface SavedAssessment {
+  id: string;
+  data: AssessmentData;
+  baseline: AssessmentData | null;
+  clientId: string | null;
+  clientName: string | null;
+  logo: string | null;
+  status: "draft" | "shared";
+  version: number;
+  createdBy: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+export interface AssessmentSummary {
+  id: string;
+  companyName: string;
+  clientName: string | null;
+  status: "draft" | "shared";
+  version: number;
+  updatedAt: string;
+}

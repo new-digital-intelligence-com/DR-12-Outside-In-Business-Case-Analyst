@@ -1,43 +1,78 @@
-'use client';
-
-import { createContext, useContext, useEffect, useState } from 'react';
-import { readStoredSession, writeStoredSession, type Session } from './auth';
-
+"use client";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import type { PortalUser } from "./portal/types";
 interface AuthContextValue {
-  session: Session | null;
-  signIn: (session: Session) => void;
-  signOut: () => void;
+  session: PortalUser | null;
+  loading: boolean;
+  googleClientId: string | null;
+  signIn: (body: Record<string, unknown>) => Promise<void>;
+  signOut: () => Promise<void>;
 }
-
 const AuthContext = createContext<AuthContextValue | null>(null);
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-
-  // Reading localStorage must happen after hydration, not during the initial render — doing it
-  // eagerly (e.g. via a useState lazy initializer) would make the client's first render diverge
-  // from the server-rendered (always signed-out) HTML and trigger a hydration mismatch.
-  /* eslint-disable react-hooks/set-state-in-effect */
+  const [session, setSession] = useState<PortalUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   useEffect(() => {
-    setSession(readStoredSession());
+    let active = true;
+    const refresh = () =>
+      fetch("/api/auth", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          if (active) {
+            setSession(data.user || null);
+            setGoogleClientId(data.googleClientId || null);
+          }
+        })
+        .catch(() => {
+          if (active) setSession(null);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.localStorage.removeItem("oia_session_v1");
+    window.sessionStorage.removeItem("oia-assistant-chat-v1");
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  function signIn(next: Session) {
-    writeStoredSession(next);
-    setSession(next);
-  }
-
-  function signOut() {
-    writeStoredSession(null);
+  const signIn = useCallback(async (body: Record<string, unknown>) => {
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Sign-in failed.");
+    setSession(data.user);
+  }, []);
+  // Reload after logout so protected component state cannot survive client navigation.
+  const signOut = useCallback(async () => {
+    const res = await fetch("/api/auth", { method: "DELETE" });
+    if (!res.ok) throw new Error("Sign-out failed. Please try again.");
     setSession(null);
-  }
-
-  return <AuthContext.Provider value={{ session, signIn, signOut }}>{children}</AuthContext.Provider>;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Clear all protected component state on logout.
+    window.location.assign("/");
+  }, []);
+  return (
+    <AuthContext.Provider
+      value={{ session, loading, googleClientId, signIn, signOut }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
-
-export function useAuth(): AuthContextValue {
+export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  if (!ctx) throw new Error("AuthProvider required");
   return ctx;
 }

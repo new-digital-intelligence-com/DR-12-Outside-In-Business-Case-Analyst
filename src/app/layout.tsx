@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/lib/AuthProvider";
 import AppHeader from "@/components/AppHeader";
-import AssistantSidebar from "@/components/AssistantSidebar";
+import PortalShell from "@/components/PortalShell";
 
 const monaSans = localFont({ src: "../../public/brand/mona-sans.woff2", variable: "--font-mona-sans", weight: "400 700", display: "swap" });
 
@@ -26,13 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
         <AuthProvider>
-          <div className="flex flex-1">
-            <div className="flex min-w-0 flex-1 flex-col">
+          <PortalShell>
               <AppHeader />
               {children}
-            </div>
-            <AssistantSidebar />
-          </div>
+          </PortalShell>
         </AuthProvider>
       </body>
     </html>

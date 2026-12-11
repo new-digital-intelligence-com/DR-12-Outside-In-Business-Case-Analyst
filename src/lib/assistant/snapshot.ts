@@ -1,5 +1,6 @@
 import { DEFAULT_PARAMETERS, FUNCTIONS, INDUSTRY_LIST, L1_INDUSTRIES, segmentsForIndustry } from '@/data/model';
 import { computeAssessment, effectiveTotalFte, seedFunctionAssumptions, totalFteCalculated } from '@/lib/calc';
+import { computeSoftware, DEFAULT_SOFTWARE, SOFTWARE_SOURCES, type SoftwareParameters } from '@/lib/software';
 import type {
   AiEmployeeLinks,
   AiEmployeeSummary,
@@ -49,6 +50,7 @@ const SOURCE_LABEL: Record<CompanyDataSource['kind'], string> = {
 
 /** What the browser sends as `context` (every field optional and untrusted). */
 export interface AssistantContext {
+  software?: SoftwareParameters;
   path?: string;
   view?: AssistantView;
   company?: Partial<CompanyInput> | null;
@@ -60,6 +62,7 @@ export interface AssistantContext {
 }
 
 interface CleanContext {
+  software?: SoftwareParameters;
   path: string;
   view: AssistantView;
   company: CompanyInput | null;
@@ -196,6 +199,18 @@ export function sanitizeContext(value: unknown): CleanContext {
   const view = VIEWS.includes(c.view as AssistantView) ? (c.view as AssistantView) : 'company';
   const company = cleanCompany(c.company);
   const parameters = cleanParameters(c.parameters);
+  let software: SoftwareParameters | undefined;
+  if (c.software && typeof c.software === 'object') {
+    const sent = c.software as Record<string, unknown>;
+    software = { ...DEFAULT_SOFTWARE, basis: sent.basis === 'actual' ? 'actual' : 'benchmark' };
+    for (const key of Object.keys(DEFAULT_SOFTWARE) as (keyof SoftwareParameters)[]) {
+      if (key === 'basis') continue;
+      const max = key === 'annualCotsCost' || key === 'annualCustomCost' ? 1e14 : key === 'rolloutMonths' || key === 'contractDelayMonths' ? 60 : key === 'rebuildCostMultiple' ? 10 : key === 'runningCostPct' || key === 'migrationCostPct' ? 3 : 1;
+      software[key] = num(sent[key], key === 'rolloutMonths' ? 1 : 0, max, DEFAULT_SOFTWARE[key]);
+    }
+    software.rolloutMonths = Math.round(software.rolloutMonths);
+    software.contractDelayMonths = Math.round(software.contractDelayMonths);
+  }
   let research: CleanContext['research'] = null;
   if (c.research && typeof c.research === 'object') {
     const r = c.research as Record<string, unknown>;
@@ -209,6 +224,7 @@ export function sanitizeContext(value: unknown): CleanContext {
     company && (view === 'fte' || view === 'results') ? cleanAssumptions(c.assumptions, company, parameters) : null;
   return {
     path: text(c.path, 200) || '/',
+    software,
     view,
     company,
     research,
@@ -329,6 +345,10 @@ export function buildSnapshot(
   }
 
   let result: AssessmentResult | null = null;
+  if (company && ctx.software) {
+    const software = computeSoftware(company, ctx.software);
+    snapshot.softwareTransformation = { label: 'AI-enabled software transformation', assumptions: ctx.software, annualBaseline: software.total, annualNetSavings: software.annualSavings, investment: software.investment, threeYearNetBenefit: software.threeYearNet, paybackMonth: software.paybackMonth, years: software.years, sources: SOFTWARE_SOURCES, note: 'Scenario estimate; keep separate from Agentic process transformation to avoid double-counting IT payroll and custom development. Replacement percentage is cost-weighted, not a feasibility guarantee.' };
+  }
   if (company && assumptions && company.revenueEur > 0 && company.avgLoadedCostPerFte > 0) {
     result = computeAssessment(company, assumptions, parameters);
   }

@@ -6,6 +6,7 @@ import type {
   Parameters,
 } from '@/lib/types';
 import type { AssistantContext, AssistantView } from '@/lib/assistant/snapshot';
+import type { SoftwareParameters } from './software';
 
 /*
  * What the assistant sidebar knows about the assessment on screen. The wizard and its steps
@@ -14,6 +15,7 @@ import type { AssistantContext, AssistantView } from '@/lib/assistant/snapshot';
  */
 
 export interface AssessmentState {
+  software?: SoftwareParameters;
   step: 0 | 1 | 2 | 3;
   input: CompanyInput;
   assumptions: FunctionAssumption[];
@@ -139,6 +141,7 @@ export function assistantContext(s: StoreState, path: string): AssistantContext 
   const view = currentView(s);
   const context: AssistantContext = { path, view };
   if (!a) return context;
+  context.software = a.software;
 
   if (view === 'research' && s.research) {
     context.company = { ...s.research.form, source: s.research.source };

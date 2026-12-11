@@ -1,5 +1,5 @@
-import AssessmentWizard from '@/components/AssessmentWizard';
+import AssessmentPortal from '@/components/AssessmentPortal';
 
 export default function Home() {
-  return <AssessmentWizard />;
+  return <AssessmentPortal />;
 }

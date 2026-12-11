@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/lib/AuthProvider';
 import AssistantMarkdown from './AssistantMarkdown';
 import {
   assistantContext,
@@ -69,9 +70,9 @@ function newId(): string {
   return `${Date.now().toString(36)}-${idCounter}`;
 }
 
-function readStoredChat(): ChatMessage[] {
+function readStoredChat(key: string): ChatMessage[] {
   try {
-    const raw = window.sessionStorage.getItem(CHAT_KEY);
+    const raw = window.sessionStorage.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -94,9 +95,9 @@ function readStoredChat(): ChatMessage[] {
   }
 }
 
-function writeStoredChat(messages: ChatMessage[]) {
+function writeStoredChat(messages: ChatMessage[], key: string) {
   try {
-    window.sessionStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-50)));
+    window.sessionStorage.setItem(key, JSON.stringify(messages.slice(-50)));
   } catch {
     // storage blocked or full: the chat lasts for this page only
   }
@@ -168,6 +169,8 @@ export function AssistantToggle() {
 }
 
 export default function AssistantSidebar() {
+  const { session } = useAuth();
+  const chatKey = `${CHAT_KEY}:${session?.id || 'none'}`;
   const pathname = usePathname();
   const view = useStoreValue(currentView);
   const desktopOpen = useStoreValue((s) => s.desktopOpen);
@@ -192,14 +195,14 @@ export default function AssistantSidebar() {
   // The conversation lives in sessionStorage, read after hydration (the server has no chat).
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    setMessages(readStoredChat());
+    setMessages(readStoredChat(chatKey));
     loaded.current = true;
-  }, []);
+  }, [chatKey]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
-    if (loaded.current) writeStoredChat(messages);
-  }, [messages]);
+    if (loaded.current) writeStoredChat(messages, chatKey);
+  }, [messages, chatKey]);
 
   useEffect(() => {
     let active = true;
