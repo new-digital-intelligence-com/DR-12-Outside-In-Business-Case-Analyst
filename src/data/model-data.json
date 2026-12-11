@@ -5727,15 +5727,6 @@
       "9.7": 0.0059259259259259265
     }
   },
-  "sampleInput": {
-    "revenueEur": 350000000,
-    "profitEur": 250000000,
-    "totalFte": 2000,
-    "avgRevenuePerFte": 200000,
-    "industry": "Manufacturing",
-    "industrySegment": "Industrial Equipment & Machinery",
-    "avgLoadedCostPerFte": 65000
-  },
   "parameters": {
     "totalCostPerAiEmployeeEur": 10000,
     "implementationCostPctOfEmployeeCost": 0.4,

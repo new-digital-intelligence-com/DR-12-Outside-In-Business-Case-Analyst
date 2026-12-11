@@ -4,6 +4,7 @@ import { generateReportPdf } from '@/lib/pdf';
 import { reportFilename } from '@/lib/reportFile';
 import type { AssessmentResult, CompanyInput } from '@/lib/types';
 import { apiError, requireUser, sameOrigin } from '@/lib/portal/security';
+import { assertSupportedCompanySource } from '@/lib/portal/assessments';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest) {
   if (!body?.input || !body?.result) {
     return NextResponse.json({ error: 'Missing "input" or "result".' }, { status: 400 });
   }
+
+  try { assertSupportedCompanySource(body.input); } catch (error) { return apiError(error); }
 
   if (!gmailConfigured()) {
     return NextResponse.json(

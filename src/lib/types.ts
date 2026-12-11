@@ -40,9 +40,9 @@ export interface CompanyInput {
 }
 
 export interface CompanyDataSource {
-  /** 'research': a new web search. 'saved': research saved from an earlier search. 'example':
-   * illustrative figures from a sample company. 'manual': typed in by the user. */
-  kind: 'research' | 'saved' | 'example' | 'manual';
+  /** 'research': a new web search. 'saved': research saved from an earlier search.
+   * 'manual': company figures entered by the user. */
+  kind: 'research' | 'saved' | 'manual';
   /** What the profile step said about the figures: research notes, or why they're missing. */
   note: string | null;
   /** For 'saved': when that research ran (ISO date). */

@@ -14,7 +14,7 @@ import { portalFetch, downloadAssessment } from "@/lib/portal/client";
 import { publishAssessment } from "@/lib/assistantStore";
 import CompanyInputEditor from "./CompanyInputEditor";
 import FteMappingStep from "./FteMappingStep";
-import ReportContent, { ExampleDataNote } from "./ReportContent";
+import ReportContent from "./ReportContent";
 import SoftwareBusinessCase from "./SoftwareBusinessCase";
 
 export default function AssessmentEditor({
@@ -310,7 +310,6 @@ export default function AssessmentEditor({
           </label>
         )}
       </div>
-      <ExampleDataNote input={shown.input} />
       {(dirty || mappingDirty) && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           {mappingDirty

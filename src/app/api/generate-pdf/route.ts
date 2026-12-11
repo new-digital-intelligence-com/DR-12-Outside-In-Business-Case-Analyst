@@ -3,6 +3,7 @@ import { generateReportPdf } from '@/lib/pdf';
 import { attachmentDisposition, reportFilename } from '@/lib/reportFile';
 import type { AssessmentResult, CompanyInput } from '@/lib/types';
 import { apiError, requireUser, sameOrigin } from '@/lib/portal/security';
+import { assertSupportedCompanySource } from '@/lib/portal/assessments';
 
 export async function POST(req: NextRequest) {
   try { sameOrigin(req); requireUser(req, true); } catch (error) { return apiError(error); }
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest) {
   if (!body?.input || !body?.result) {
     return NextResponse.json({ error: 'Missing "input" or "result".' }, { status: 400 });
   }
+
+  try { assertSupportedCompanySource(body.input); } catch (error) { return apiError(error); }
 
   try {
     const pdfBytes = await generateReportPdf({

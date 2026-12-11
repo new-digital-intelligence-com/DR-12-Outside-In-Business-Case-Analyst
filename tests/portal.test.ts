@@ -44,6 +44,9 @@ import {
 } from "../src/app/api/assessments/[id]/route";
 import { POST as pdfPost } from "../src/app/api/assessments/[id]/pdf/route";
 import type { TokenPayload } from "google-auth-library";
+import { NextRequest } from "next/server";
+import { POST as legacyPdfPost } from "../src/app/api/generate-pdf/route";
+import { POST as legacyEmailPost } from "../src/app/api/send-report/route";
 
 let analyst: PortalUser,
   client: PortalUser,
@@ -99,7 +102,9 @@ function fixture(): AssessmentData {
   };
 }
 before(() => {
-  process.env.PORTAL_DATA_DIR = mkdtempSync(path.join(tmpdir(), "oia-unit-test-"));
+  process.env.PORTAL_DATA_DIR = mkdtempSync(
+    path.join(tmpdir(), "oia-unit-test-"),
+  );
   process.env.NDI_EMAIL_DOMAINS = "new-digital-intelligence.com";
   analyst = acceptGoogleIdentity(
     payload(
@@ -435,4 +440,82 @@ test("data is durable across independent database connections", () => {
     ) > 0,
   );
   db.close();
+});
+
+test("only real-company data sources can be saved or used in reports, including existing records", async () => {
+  for (const kind of ["research", "saved", "manual"] as const) {
+    const data = fixture();
+    data.input.source = { kind, note: null };
+    assert.equal(
+      saveAssessment(analyst, null, { data }).data.input.source?.kind,
+      kind,
+    );
+  }
+  const data = fixture();
+  const retired = {
+    ...data,
+    input: { ...data.input, source: { kind: "example", note: null } },
+  };
+  assert.throws(
+    () => saveAssessment(analyst, null, { data: retired }),
+    (e) => e instanceof PortalError && e.status === 400,
+  );
+  assert.equal(
+    (
+      await assessmentsPost(
+        request("/api/assessments", "POST", { data: retired }, analystCookie),
+      )
+    ).status,
+    400,
+  );
+
+  const record = saveAssessment(analyst, null, { data });
+  database()
+    .prepare("UPDATE assessments SET data=? WHERE id=?")
+    .run(JSON.stringify(retired), record.id);
+  assert.throws(() => getAssessment(analyst, record.id), /real company data/);
+  assert.equal(
+    (
+      await pdfPost(
+        request(
+          `/api/assessments/${record.id}/pdf`,
+          "POST",
+          undefined,
+          analystCookie,
+        ),
+        { params: Promise.resolve({ id: record.id }) },
+      )
+    ).status,
+    400,
+  );
+  database()
+    .prepare("UPDATE assessments SET data=?,baseline=? WHERE id=?")
+    .run(JSON.stringify(data), JSON.stringify(retired), record.id);
+  assert.throws(() => getAssessment(analyst, record.id), /real company data/);
+
+  const body = {
+    input: retired.input,
+    result: {},
+    email: "client@example.com",
+  };
+  assert.equal(
+    (
+      await legacyPdfPost(
+        new NextRequest(
+          request("/api/generate-pdf", "POST", body, analystCookie),
+        ),
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await legacyEmailPost(
+        new NextRequest(
+          request("/api/send-report", "POST", body, analystCookie),
+        ),
+      )
+    ).status,
+    400,
+  );
 });

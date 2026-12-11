@@ -9,9 +9,23 @@ import type {
   PortalUser,
   SavedAssessment,
 } from "./types";
+import type { CompanyInput } from "@/lib/types";
 
 const amount = z.number().finite().min(0).max(1e14);
 const ratio = z.number().finite().min(0).max(1);
+const companySourceKind = z.enum(["research", "saved", "manual"]);
+
+export function assertSupportedCompanySource(input: CompanyInput) {
+  if (
+    input.source !== undefined &&
+    !companySourceKind.safeParse(input.source?.kind).success
+  ) {
+    throw new PortalError(
+      400,
+      "Only researched or client-provided company figures are supported. Create a new assessment with real company data.",
+    );
+  }
+}
 const candidate = z.object({
   name: z.string().max(200),
   location: z.string().max(300),
@@ -31,7 +45,7 @@ const dataSchema = z.object({
     researched: z.boolean(),
     source: z
       .object({
-        kind: z.enum(["research", "saved", "example", "manual"]),
+        kind: companySourceKind,
         note: z.string().max(16000).nullable(),
         savedAt: z.string().max(100).optional(),
         candidate: candidate.optional(),
@@ -133,10 +147,16 @@ type Row = {
 const select =
   "SELECT a.*, u.name AS client_name FROM assessments a LEFT JOIN users u ON u.id = a.client_id";
 function fromRow(row: Row): SavedAssessment {
+  const data = JSON.parse(row.data) as AssessmentData;
+  const baseline = row.baseline
+    ? (JSON.parse(row.baseline) as AssessmentData)
+    : null;
+  assertSupportedCompanySource(data.input);
+  if (baseline) assertSupportedCompanySource(baseline.input);
   return {
     id: row.id,
-    data: JSON.parse(row.data),
-    baseline: row.baseline ? JSON.parse(row.baseline) : null,
+    data,
+    baseline,
     clientId: row.client_id,
     clientName: row.client_name,
     logo: row.logo,

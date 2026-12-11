@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AiEmployeeLinks, AssessmentResult, CompanyInput } from '@/lib/types';
-import ReportContent, { ExampleDataNote } from './ReportContent';
+import ReportContent from './ReportContent';
 import { formatEur } from '@/lib/format';
 
 // One request per page load: the links only change when NDI's AI Employees catalogue does.
@@ -54,7 +54,6 @@ export default function ResultsStep({
           <p className="mt-1 text-sm text-slate-500">
             {input.industryL1} · {input.industrySegment} · {formatEur(input.revenueEur, { compact: true })} revenue
           </p>
-          <ExampleDataNote input={input} />
         </div>
         <div className="flex gap-3">
           <button onClick={onSave} disabled={saving} className="portal-primary">{saving ? 'Saving…' : 'Save assessment & continue'}</button>

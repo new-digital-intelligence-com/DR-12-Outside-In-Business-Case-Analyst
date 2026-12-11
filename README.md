@@ -13,7 +13,7 @@ Create an assessment through the research and process-mapping wizard, then save 
 
 ## Business cases
 
-**Agentic process transformation** uses the existing Excel-derived calculation engine: 65 sub-functions across nine business functions, industry FTE profiles, AI coverage, delivery costs, benefits, priorities, sequencing and a 36-month model. Company inputs and process parameters remain editable. Illustrative research is labeled in the web view and PDF.
+**Agentic process transformation** uses the existing Excel-derived calculation engine: 65 sub-functions across nine business functions, industry FTE profiles, AI coverage, delivery costs, benefits, priorities, sequencing and a 36-month model. Company inputs come from live/saved research or company figures entered by the analyst. Missing research figures must be supplied by the user. Company inputs and process assumptions remain editable; benchmarks are identified as estimates.
 
 **AI-enabled software transformation** models replacing eligible COTS/SaaS and custom applications through AI-enabled rebuilding. The editable default replacement scenario is 85% of annual software cost, with 80%, 85% and 90% sensitivity views. Use either client-entered annual costs or a revenue-based IT/software budget estimate. Inputs include ongoing running cost, rebuild investment, migration/integration, rollout duration and contract-exit delay.
 

@@ -35,7 +35,7 @@ const RESEARCH_PHASES = ['choose', 'loading', 'candidates', 'form'] as const;
 type ResearchPhase = (typeof RESEARCH_PHASES)[number];
 
 const PHASE_MEANING: Record<ResearchPhase, string> = {
-  choose: 'The user is choosing where the figures come from: saved research, a live web search, or example data.',
+  choose: 'The user is choosing where the company figures come from: saved research, a live web search, or manual entry from company records.',
   loading: 'A research request is running (a live web search can take a minute or two).',
   candidates: 'The search found companies matching the name; the user must pick the right one.',
   form: 'The figures form is shown; the user can check and edit every figure before continuing.',
@@ -44,7 +44,6 @@ const PHASE_MEANING: Record<ResearchPhase, string> = {
 const SOURCE_LABEL: Record<CompanyDataSource['kind'], string> = {
   research: 'AI research (live web search)',
   saved: 'Saved research from an earlier search',
-  example: 'Illustrative example data (a sample manufacturing company, NOT this company)',
   manual: 'Typed in manually by the user',
 };
 
@@ -103,7 +102,7 @@ function cleanCandidate(value: unknown): CompanyCandidate | undefined {
 function cleanSource(value: unknown): CompanyDataSource | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const s = value as Record<string, unknown>;
-  const kinds: CompanyDataSource['kind'][] = ['research', 'saved', 'example', 'manual'];
+  const kinds: CompanyDataSource['kind'][] = ['research', 'saved', 'manual'];
   if (!kinds.includes(s.kind as CompanyDataSource['kind'])) return undefined;
   const note = text(s.note, 1500);
   const savedAt = text(s.savedAt, 40);
@@ -135,6 +134,7 @@ function cleanCompany(value: unknown): CompanyInput | null {
     researched: c.researched === true,
   };
   const source = cleanSource(c.source);
+  if (c.source !== undefined && !source) return null;
   if (source) company.source = source;
   return company.companyName || company.revenueEur > 0 || source ? company : null;
 }

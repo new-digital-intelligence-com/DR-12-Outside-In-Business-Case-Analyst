@@ -6,15 +6,6 @@ interface ModelData {
   fteDefaults: Record<string, FteDefault>;
   industryList: { l1Code: string | number; l1Name: string; l2Code: string | number; l2Name: string }[];
   industryFteProfile: Record<string, Record<string, number>>;
-  sampleInput: {
-    revenueEur: number;
-    profitEur: number;
-    totalFte: number;
-    avgRevenuePerFte: number;
-    industry: string;
-    industrySegment: string;
-    avgLoadedCostPerFte: number;
-  };
   parameters: {
     totalCostPerAiEmployeeEur: number;
     implementationCostPctOfEmployeeCost: number;
@@ -42,7 +33,6 @@ export const INDUSTRY_LIST: IndustrySegment[] = data.industryList.map((s) => ({
   l2Name: s.l2Name,
 }));
 export const INDUSTRY_FTE_PROFILE: Record<string, Record<string, number>> = data.industryFteProfile;
-export const SAMPLE_INPUT = data.sampleInput;
 
 export const DEFAULT_PARAMETERS: Parameters = {
   totalCostPerAiEmployeeEur: data.parameters.totalCostPerAiEmployeeEur,

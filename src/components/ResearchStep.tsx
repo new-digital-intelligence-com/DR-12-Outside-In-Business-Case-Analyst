@@ -9,7 +9,7 @@ import type {
   ResearchStreamEvent,
   SavedCompany,
 } from '@/lib/types';
-import { L1_INDUSTRIES, SAMPLE_INPUT, segmentsForIndustry } from '@/data/model';
+import { L1_INDUSTRIES, segmentsForIndustry } from '@/data/model';
 import { effectiveTotalFte, totalFteCalculated } from '@/lib/calc';
 import { formatDate, formatEur, formatFte } from '@/lib/format';
 import { publishResearchDraft } from '@/lib/assistantStore';
@@ -20,7 +20,6 @@ type Phase = 'choose' | 'loading' | 'candidates' | 'form';
 const SOURCE_LABEL: Record<CompanyDataSource['kind'], string> = {
   research: 'AI research',
   saved: 'Saved research',
-  example: 'Example data',
   manual: 'Manual entry',
 };
 
@@ -32,16 +31,6 @@ const EMPTY_FIGURES = {
   industryL1: '',
   industrySegment: '',
   avgLoadedCostPerFte: 0,
-};
-
-const EXAMPLE_FIGURES = {
-  revenueEur: SAMPLE_INPUT.revenueEur,
-  profitEur: SAMPLE_INPUT.profitEur,
-  totalFte: SAMPLE_INPUT.totalFte,
-  avgRevenuePerFte: SAMPLE_INPUT.avgRevenuePerFte,
-  industryL1: SAMPLE_INPUT.industry,
-  industrySegment: SAMPLE_INPUT.industrySegment,
-  avgLoadedCostPerFte: SAMPLE_INPUT.avgLoadedCostPerFte,
 };
 
 /** The research's figures for the form; whatever it didn't find stays empty. */
@@ -210,17 +199,10 @@ export default function ResearchStep({
   }, [input.companyName]);
   /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
-  function loadExample() {
-    generation.current++; // a search still running is dropped
-    setForm((f) => ({ ...f, ...EXAMPLE_FIGURES }));
-    setSource({ kind: 'example', note: null });
-    setPhase('form');
-  }
-
-  function skipCandidates() {
+  function enterCompanyFigures() {
     generation.current++;
     setForm((f) => ({ ...f, ...EMPTY_FIGURES }));
-    setSource({ kind: 'manual', note: 'Enter the figures below yourself.' });
+    setSource({ kind: 'manual', note: 'Enter figures from the company’s records or information provided by the client.' });
     setPhase('form');
   }
 
@@ -254,9 +236,8 @@ export default function ResearchStep({
             <ChoiceButton icon={<SearchIcon />} title="Search real company data" onClick={() => startResearch()}>
               A live web search for revenue, profit, headcount and industry. Takes a minute or two.
             </ChoiceButton>
-            <ChoiceButton icon={<ExampleIcon />} title="Continue with example data" onClick={loadExample}>
-              Illustrative figures from a sample manufacturing company, not {input.companyName}&apos;s. No
-              search, and you can edit every figure.
+            <ChoiceButton icon={<EntryIcon />} title="Enter company figures" onClick={enterCompanyFigures}>
+              Use the company&apos;s financial records or figures supplied by the client.
             </ChoiceButton>
           </div>
           <button
@@ -278,8 +259,8 @@ export default function ResearchStep({
             <p className="mt-2 text-xs text-slate-400">
               Still working ({Math.round(elapsedMs / 1000)}s) — this can take up to a few minutes, since it
               involves live web search.{' '}
-              <button onClick={loadExample} className="font-medium text-slate-500 underline underline-offset-2">
-                Use example data instead
+              <button onClick={enterCompanyFigures} className="font-medium text-slate-500 underline underline-offset-2">
+                Enter company figures manually
               </button>
             </p>
           )}
@@ -320,7 +301,7 @@ export default function ResearchStep({
             ))}
           </div>
           <button
-            onClick={skipCandidates}
+            onClick={enterCompanyFigures}
             className="mt-4 text-sm font-medium text-slate-500 underline underline-offset-2 hover:text-slate-700"
           >
             None of these — I&apos;ll enter the figures myself
@@ -354,22 +335,9 @@ export default function ResearchStep({
               {source.note}
             </div>
           )}
-          {source.kind === 'example' && (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Example data: illustrative figures from a sample manufacturing company, not {input.companyName}
-              &apos;s. Edit them, or{' '}
-              <button onClick={() => startResearch()} className="font-medium underline underline-offset-2">
-                search real company data
-              </button>
-              .
-            </div>
-          )}
           {source.kind === 'manual' && (
             <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {source.note ?? 'Enter the figures below yourself.'}{' '}
-              <button onClick={loadExample} className="font-medium underline underline-offset-2">
-                Load illustrative example data
-              </button>
+              {source.note ?? 'Enter figures from the company’s records or information provided by the client.'}
             </div>
           )}
 
@@ -554,8 +522,8 @@ function SearchIcon() {
   return <Icon d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />;
 }
 
-function ExampleIcon() {
-  return <Icon d="M9 3h6M10 3v6.5L4.6 18.8A1.5 1.5 0 005.9 21h12.2a1.5 1.5 0 001.3-2.2L14 9.5V3M7.5 15h9" />;
+function EntryIcon() {
+  return <Icon d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4L16.5 3.5z" />;
 }
 
 function SavedIcon() {

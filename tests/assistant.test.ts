@@ -16,7 +16,7 @@ import { buildSnapshot, sanitizeContext, MAX_SNAPSHOT_CHARS } from '@/lib/assist
 import { parseMarkdown, safeHref } from '@/lib/assistant/markdown';
 import AssistantMarkdown from '@/components/AssistantMarkdown';
 import { computeAssessment, seedFunctionAssumptions } from '@/lib/calc';
-import { DEFAULT_PARAMETERS, FUNCTIONS, SAMPLE_INPUT } from '@/data/model';
+import { DEFAULT_PARAMETERS, FUNCTIONS } from '@/data/model';
 import type { AiEmployeeLinks, CompanyInput } from '@/lib/types';
 
 // ---------------------------------------------------------------------------------------------
@@ -31,15 +31,15 @@ const ORIGIN = 'http://localhost:4150';
 
 const COMPANY: CompanyInput = {
   companyName: 'Example Machinery GmbH',
-  revenueEur: SAMPLE_INPUT.revenueEur,
-  profitEur: SAMPLE_INPUT.profitEur,
-  totalFte: SAMPLE_INPUT.totalFte,
-  avgRevenuePerFte: SAMPLE_INPUT.avgRevenuePerFte,
-  industryL1: SAMPLE_INPUT.industry,
-  industrySegment: SAMPLE_INPUT.industrySegment,
-  avgLoadedCostPerFte: SAMPLE_INPUT.avgLoadedCostPerFte,
+  revenueEur: 350000000,
+  profitEur: 250000000,
+  totalFte: 2000,
+  avgRevenuePerFte: 200000,
+  industryL1: 'Manufacturing',
+  industrySegment: 'Industrial Equipment & Machinery',
+  avgLoadedCostPerFte: 65000,
   researched: true,
-  source: { kind: 'example', note: null },
+  source: { kind: 'manual', note: null },
 };
 
 const LINKS: AiEmployeeLinks = {
@@ -458,6 +458,12 @@ describe('Anthropic request', () => {
 // Grounding snapshot
 
 describe('grounding snapshot', () => {
+  test('retired or unsupported data sources cannot become company facts', () => {
+    for (const kind of ['example', 'unknown']) {
+      const clean = sanitizeContext({ ...resultsContext(), company: { ...COMPANY, source: { kind, note: null } } });
+      assert.equal(clean.company, null);
+    }
+  });
   test('stays within 40k characters and holds the recomputed results', () => {
     const json = buildSnapshot(resultsContext(), LINKS);
     assert.ok(json.length <= MAX_SNAPSHOT_CHARS, `snapshot is ${json.length} chars`);
@@ -466,7 +472,7 @@ describe('grounding snapshot', () => {
     assert.equal(data.results.totals.totalAnnualValueEur, Math.round(expected.totals.totalAnnualValueEur));
     assert.equal(data.results.top10PriorityFunctions.length, 10);
     assert.equal(data.results.allSubFunctions.rows.length, FUNCTIONS.length);
-    assert.equal(data.company.dataSource.kind, 'example');
+    assert.equal(data.company.dataSource.kind, 'manual');
     assert.ok(data.ndiAiEmployeeCatalogue.employees.length > 0);
   });
 
