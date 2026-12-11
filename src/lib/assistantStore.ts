@@ -7,6 +7,7 @@ import type {
 } from '@/lib/types';
 import type { AssistantContext, AssistantView } from '@/lib/assistant/snapshot';
 import type { SoftwareParameters } from './software';
+import type { NumericProfileField } from './companyProfile';
 
 /*
  * What the assistant sidebar knows about the assessment on screen. The wizard and its steps
@@ -23,6 +24,7 @@ export interface AssessmentState {
 }
 
 export interface ResearchDraft {
+  missingFields?: NumericProfileField[];
   phase: 'choose' | 'loading' | 'candidates' | 'form';
   form: CompanyInput;
   source: CompanyDataSource;
@@ -145,7 +147,7 @@ export function assistantContext(s: StoreState, path: string): AssistantContext 
 
   if (view === 'research' && s.research) {
     context.company = { ...s.research.form, source: s.research.source };
-    context.research = { phase: s.research.phase, candidates: s.research.candidates };
+    context.research = { phase: s.research.phase, candidates: s.research.candidates, missingFields: s.research.missingFields };
   } else if (a.input.companyName || a.input.source) {
     context.company = a.input;
   }

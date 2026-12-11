@@ -13,6 +13,7 @@ import { L1_INDUSTRIES, segmentsForIndustry } from '@/data/model';
 import { effectiveTotalFte, totalFteCalculated } from '@/lib/calc';
 import { formatDate, formatEur, formatFte } from '@/lib/format';
 import { publishResearchDraft } from '@/lib/assistantStore';
+import { mergeResearchFigures, missingProfileRequirements, NUMERIC_PROFILE_FIELDS, profileDraft, profileInput, type CompanyProfileDraft, type CompanyProfileField } from '@/lib/companyProfile';
 
 type Phase = 'choose' | 'loading' | 'candidates' | 'form';
 
@@ -22,29 +23,6 @@ const SOURCE_LABEL: Record<CompanyDataSource['kind'], string> = {
   saved: 'Saved research',
   manual: 'Manual entry',
 };
-
-const EMPTY_FIGURES = {
-  revenueEur: 0,
-  profitEur: 0,
-  totalFte: 0,
-  avgRevenuePerFte: 0,
-  industryL1: '',
-  industrySegment: '',
-  avgLoadedCostPerFte: 0,
-};
-
-/** The research's figures for the form; whatever it didn't find stays empty. */
-function figuresOf(res: ResearchResponse) {
-  return {
-    revenueEur: res.revenueEur ?? 0,
-    profitEur: res.profitEur ?? 0,
-    totalFte: res.totalFte ?? 0,
-    avgRevenuePerFte: res.avgRevenuePerFte ?? 0,
-    industryL1: res.industryL1 ?? '',
-    industrySegment: res.industrySegment ?? '',
-    avgLoadedCostPerFte: res.avgLoadedCostPerFte ?? 0,
-  };
-}
 
 function foundAnything(res: ResearchResponse): boolean {
   return [
@@ -74,7 +52,8 @@ export default function ResearchStep({
   // loads its saved research straight away. Otherwise the user first picks where figures come from.
   const [phase, setPhase] = useState<Phase>(input.source ? 'form' : savedPick ? 'loading' : 'choose');
   const [source, setSource] = useState<CompanyDataSource>(input.source ?? { kind: 'manual', note: null });
-  const [form, setForm] = useState<CompanyInput>(input);
+  const [form, setForm] = useState<CompanyProfileDraft>(() => profileDraft(input));
+  const [edited, setEdited] = useState<Set<CompanyProfileField>>(new Set());
   const [candidates, setCandidates] = useState<CompanyCandidate[]>([]);
   const [candidatesSavedAt, setCandidatesSavedAt] = useState<string | null>(null);
   /** Companies with saved research under exactly this name, offered as a choice. */
@@ -84,16 +63,18 @@ export default function ResearchStep({
 
   // The assistant sees the figures as they are being edited, before the user continues.
   useEffect(() => {
-    publishResearchDraft({ phase, form, source, candidates });
+    publishResearchDraft({ phase, form: profileInput(form), source, candidates, missingFields: NUMERIC_PROFILE_FIELDS.filter(key => form[key] === '') });
   }, [phase, form, source, candidates]);
   useEffect(() => () => publishResearchDraft(null), []);
 
   // Guards against a stale request (e.g. picking a candidate while an earlier request is still
   // in flight) applying its result after a newer one has already started.
   const generation = useRef(0);
+  const researchRequest = useRef<AbortController | null>(null);
 
   function applyResult(res: ResearchResponse, candidate: CompanyCandidate | undefined) {
-    setForm((f) => ({ ...f, ...figuresOf(res) }));
+    setForm((f) => mergeResearchFigures(f, res));
+    setEdited(previous => new Set([...previous].filter(key => res[key] == null || res[key] === '')));
     if (res.live && foundAnything(res)) {
       setSource({ kind: res.savedAt ? 'saved' : 'research', note: res.note, savedAt: res.savedAt, candidate });
     } else {
@@ -105,6 +86,9 @@ export default function ResearchStep({
    * fresh: search the web even when there's saved research. saved: the result is known to be saved. */
   function startResearch(candidate?: CompanyCandidate, { fresh = false, saved = false } = {}) {
     const myGeneration = ++generation.current;
+    researchRequest.current?.abort();
+    const controller = new AbortController();
+    researchRequest.current = controller;
     setPhase('loading');
     setLoadingSaved(saved);
     setCandidates([]);
@@ -116,6 +100,7 @@ export default function ResearchStep({
         const res = await fetch('/api/research', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({ companyName: input.companyName, confirmedCandidate: candidate, fresh }),
         });
 
@@ -158,14 +143,12 @@ export default function ResearchStep({
         }
       } catch (err) {
         if (generation.current === myGeneration) {
-          const detail = err instanceof Error ? err.message : String(err);
           console.error('Research request failed:', err);
-          setForm((f) => ({ ...f, ...EMPTY_FIGURES }));
-          setSource({
-            kind: 'manual',
-            note: `Research connector unavailable (${detail}) — enter figures manually below.`,
-            candidate,
-          });
+          setSource((previous) => ({
+            ...previous,
+            note: [previous.note, 'Research could not finish. Your existing figures are kept. Fill missing fields manually below.'].filter(Boolean).join('\n'),
+            candidate: candidate ?? previous.candidate,
+          }));
           setPhase('form');
         }
       }
@@ -195,24 +178,34 @@ export default function ResearchStep({
     return () => {
       active = false;
       generation.current++;
+      researchRequest.current?.abort();
     };
   }, [input.companyName]);
   /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   function enterCompanyFigures() {
     generation.current++;
-    setForm((f) => ({ ...f, ...EMPTY_FIGURES }));
-    setSource({ kind: 'manual', note: 'Enter figures from the company’s records or information provided by the client.' });
+    researchRequest.current?.abort();
     setPhase('form');
   }
 
+  function updateField(key: CompanyProfileField, value: number | string) {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    setEdited((previous) => new Set(previous).add(key));
+  }
+
+  function fieldSource(key: CompanyProfileField) {
+    if (form[key] === '') return source.kind === 'manual' ? 'Enter value' : 'Not found — enter value';
+    return edited.has(key) ? 'Manual entry' : SOURCE_LABEL[source.kind];
+  }
+
   const segments = segmentsForIndustry(form.industryL1);
-  const calcFte = totalFteCalculated(form);
-  const usedFte = effectiveTotalFte(form);
-  const sourceLabel = SOURCE_LABEL[source.kind];
-  const costCalculated = form.revenueEur - form.profitEur;
-  const canContinue =
-    form.revenueEur > 0 && form.avgLoadedCostPerFte > 0 && form.industryL1 && form.industrySegment;
+  const figures = profileInput(form);
+  const calcFte = totalFteCalculated(figures);
+  const usedFte = effectiveTotalFte(figures);
+  const costCalculated = figures.revenueEur - figures.profitEur;
+  const missing = missingProfileRequirements(form);
+  const canContinue = missing.length === 0;
 
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -258,12 +251,13 @@ export default function ResearchStep({
           {!loadingSaved && elapsedMs > 5000 && (
             <p className="mt-2 text-xs text-slate-400">
               Still working ({Math.round(elapsedMs / 1000)}s) — this can take up to a few minutes, since it
-              involves live web search.{' '}
-              <button onClick={enterCompanyFigures} className="font-medium text-slate-500 underline underline-offset-2">
-                Enter company figures manually
-              </button>
+              involves live web search.
             </p>
           )}
+          <button onClick={enterCompanyFigures} className="mt-3 font-medium text-indigo-600 underline underline-offset-2">
+            Fill missing fields manually
+          </button>
+          <p className="mt-1 text-xs">Stop the search and open the form. Any figures already available are kept.</p>
         </div>
       )}
 
@@ -311,6 +305,10 @@ export default function ResearchStep({
 
       {phase === 'form' && (
         <>
+          <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            <p className="font-semibold">Fill missing fields manually</p>
+            <p className="mt-1">Available company figures are filled in. Enter any missing values from company records or the client. Every field is editable.</p>
+          </div>
           {source.kind === 'saved' && (
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
               <p>
@@ -342,41 +340,38 @@ export default function ResearchStep({
           )}
 
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Revenue (EUR/year)" source={sourceLabel} hint={formatEur(form.revenueEur)}>
-              <NumberInput value={form.revenueEur} onChange={(v) => setForm({ ...form, revenueEur: v })} />
+            <Field label="Revenue (EUR/year)" source={fieldSource('revenueEur')} hint={form.revenueEur === '' ? undefined : formatEur(form.revenueEur)}>
+              <NumberInput value={form.revenueEur} onChange={(v) => updateField('revenueEur', v)} />
             </Field>
-            <Field label="Profit (EUR/year)" source={sourceLabel} hint={formatEur(form.profitEur)}>
-              <NumberInput value={form.profitEur} onChange={(v) => setForm({ ...form, profitEur: v })} />
+            <Field label="Profit (EUR/year)" source={fieldSource('profitEur')} hint={form.profitEur === '' ? 'Enter 0 only if the company breaks even.' : formatEur(form.profitEur)}>
+              <NumberInput value={form.profitEur} allowNegative onChange={(v) => updateField('profitEur', v)} />
             </Field>
-            <Field label="Total FTE (leave 0 to estimate)" source={sourceLabel}>
-              <NumberInput value={form.totalFte} onChange={(v) => setForm({ ...form, totalFte: v })} />
+            <Field label="Total FTE" source={fieldSource('totalFte')} hint="Enter headcount, or provide average revenue per FTE below to estimate it.">
+              <NumberInput value={form.totalFte} onChange={(v) => updateField('totalFte', v)} />
             </Field>
-            <Field label="Average revenue per FTE (EUR)" source={sourceLabel} hint={formatEur(form.avgRevenuePerFte)}>
+            <Field label="Average revenue per FTE (EUR)" source={fieldSource('avgRevenuePerFte')} hint={form.avgRevenuePerFte === '' ? 'Optional when total FTE is known; calculated from revenue and FTE.' : formatEur(form.avgRevenuePerFte)}>
               <NumberInput
                 value={form.avgRevenuePerFte}
-                onChange={(v) => setForm({ ...form, avgRevenuePerFte: v })}
+                onChange={(v) => updateField('avgRevenuePerFte', v)}
               />
             </Field>
             <Field
               label="Average loaded cost per FTE (EUR)"
-              source={sourceLabel}
-              hint={formatEur(form.avgLoadedCostPerFte)}
+              source={fieldSource('avgLoadedCostPerFte')}
+              hint={form.avgLoadedCostPerFte === '' ? undefined : formatEur(form.avgLoadedCostPerFte)}
             >
               <NumberInput
                 value={form.avgLoadedCostPerFte}
-                onChange={(v) => setForm({ ...form, avgLoadedCostPerFte: v })}
+                onChange={(v) => updateField('avgLoadedCostPerFte', v)}
               />
             </Field>
-            <Field label="Industry" source={sourceLabel}>
+            <Field label="Industry" source={fieldSource('industryL1')}>
               <select
                 value={form.industryL1}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    industryL1: e.target.value,
-                    industrySegment: segmentsForIndustry(e.target.value)[0]?.l2Name ?? '',
-                  })
-                }
+                onChange={(e) => {
+                  updateField('industryL1', e.target.value);
+                  updateField('industrySegment', '');
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="">Select…</option>
@@ -387,10 +382,10 @@ export default function ResearchStep({
                 ))}
               </select>
             </Field>
-            <Field label="Industry segment" source={sourceLabel}>
+            <Field label="Industry segment" source={fieldSource('industrySegment')}>
               <select
                 value={form.industrySegment}
-                onChange={(e) => setForm({ ...form, industrySegment: e.target.value })}
+                onChange={(e) => updateField('industrySegment', e.target.value)}
                 disabled={!form.industryL1}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-50"
               >
@@ -407,19 +402,20 @@ export default function ResearchStep({
           <dl className="mt-6 grid grid-cols-2 gap-4 rounded-lg bg-slate-100 p-4 text-sm">
             <div>
               <dt className="text-slate-500">Cost (calculated)</dt>
-              <dd className="font-medium text-slate-900">{formatEur(costCalculated, { compact: true })}</dd>
+              <dd className="font-medium text-slate-900">{form.revenueEur === '' || form.profitEur === '' ? 'Enter revenue and profit' : formatEur(costCalculated, { compact: true })}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Total FTE used</dt>
-              <dd className="font-medium text-slate-900">{formatFte(usedFte)}</dd>
+              <dd className="font-medium text-slate-900">{usedFte > 0 ? formatFte(usedFte) : 'Enter FTE or revenue per FTE'}</dd>
               <dd className="mt-0.5 text-xs text-slate-500">
-                {form.totalFte > 0
+                {Number(form.totalFte) > 0
                   ? calcFte > 0 && `As entered (revenue ÷ revenue per FTE gives ${formatFte(calcFte)})`
-                  : 'Estimated: revenue ÷ revenue per FTE'}
+                  : usedFte > 0 ? 'Estimated: revenue ÷ revenue per FTE' : ''}
               </dd>
             </div>
           </dl>
 
+          {missing.length > 0 && <p className="mt-5 text-sm text-amber-800">Complete before continuing: {missing.join(', ')}.</p>}
           <div className="mt-6 flex gap-3">
             <button
               onClick={onBack}
@@ -428,7 +424,7 @@ export default function ResearchStep({
               Back
             </button>
             <button
-              onClick={() => canContinue && onNext({ ...form, researched: true, source })}
+              onClick={() => canContinue && onNext({ ...figures, researched: true, source })}
               disabled={!canContinue}
               className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
@@ -490,12 +486,18 @@ function Field({
   );
 }
 
-function NumberInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function NumberInput({ value, onChange, allowNegative = false }: { value: number | ''; onChange: (v: number | '') => void; allowNegative?: boolean }) {
   return (
     <input
       type="number"
-      value={Number.isFinite(value) ? value : ''}
-      onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
+      value={value}
+      step="any"
+      min={allowNegative ? undefined : 0}
+      placeholder="Enter company value"
+      onChange={(e) => {
+        const number = Number(e.target.value);
+        onChange(e.target.value === '' || !Number.isFinite(number) ? '' : allowNegative ? number : Math.max(0, number));
+      }}
       className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
     />
   );

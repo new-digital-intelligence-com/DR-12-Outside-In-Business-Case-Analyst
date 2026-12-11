@@ -11,6 +11,8 @@ An analyst creates a client in **Manage client accounts**, copies the activation
 
 Create an assessment through the research and process-mapping wizard, then save it. Under **Client access & branding**, assign a client, upload a PNG/JPEG/WebP logo (up to 1 MB), set availability to Shared and save. Copy the assessment link for the client. Sign-in is required. The first shared assessment is preserved as the original analyst version; subsequent saves keep revision history and reject conflicting edits. Downloads use the saved server version and include the logo and both business cases.
 
+During research, **Fill missing fields manually** stops the current search and opens the editable profile without clearing available figures. Research gaps remain blank; an explicit zero is preserved as a real value. The form identifies missing required inputs, accepts either headcount or revenue per FTE, and derives the other where appropriate. The assistant receives missing values as unknown. The landing page is rendered per request so fresh page loads use the current release.
+
 ## Business cases
 
 **Agentic process transformation** uses the existing Excel-derived calculation engine: 65 sub-functions across nine business functions, industry FTE profiles, AI coverage, delivery costs, benefits, priorities, sequencing and a 36-month model. Company inputs come from live/saved research or company figures entered by the analyst. Missing research figures must be supplied by the user. Company inputs and process assumptions remain editable; benchmarks are identified as estimates.

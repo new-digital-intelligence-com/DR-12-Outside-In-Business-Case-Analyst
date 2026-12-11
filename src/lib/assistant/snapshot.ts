@@ -1,6 +1,7 @@
 import { DEFAULT_PARAMETERS, FUNCTIONS, INDUSTRY_LIST, L1_INDUSTRIES, segmentsForIndustry } from '@/data/model';
 import { computeAssessment, effectiveTotalFte, seedFunctionAssumptions, totalFteCalculated } from '@/lib/calc';
 import { computeSoftware, DEFAULT_SOFTWARE, SOFTWARE_SOURCES, type SoftwareParameters } from '@/lib/software';
+import { NUMERIC_PROFILE_FIELDS, type NumericProfileField } from '@/lib/companyProfile';
 import type {
   AiEmployeeLinks,
   AiEmployeeSummary,
@@ -53,7 +54,7 @@ export interface AssistantContext {
   path?: string;
   view?: AssistantView;
   company?: Partial<CompanyInput> | null;
-  research?: { phase?: string; candidates?: CompanyCandidate[] } | null;
+  research?: { phase?: string; candidates?: CompanyCandidate[]; missingFields?: NumericProfileField[] } | null;
   assumptions?: FunctionAssumption[] | null;
   parameters?: Partial<Parameters> | null;
   /** true while the FTE mapping is an unconfirmed draft on the FTE Mapping step */
@@ -65,7 +66,7 @@ interface CleanContext {
   path: string;
   view: AssistantView;
   company: CompanyInput | null;
-  research: { phase: ResearchPhase | null; candidates: CompanyCandidate[] } | null;
+  research: { phase: ResearchPhase | null; candidates: CompanyCandidate[]; missingFields: NumericProfileField[] } | null;
   assumptions: FunctionAssumption[] | null;
   parameters: Parameters;
   draft: boolean;
@@ -218,7 +219,9 @@ export function sanitizeContext(value: unknown): CleanContext {
     const candidates = Array.isArray(r.candidates)
       ? r.candidates.slice(0, 5).map(cleanCandidate).filter((x): x is CompanyCandidate => x !== undefined)
       : [];
-    research = { phase, candidates };
+    const sentMissing = Array.isArray(r.missingFields) ? r.missingFields : [];
+    const missingFields = NUMERIC_PROFILE_FIELDS.filter(key => sentMissing.includes(key));
+    research = { phase, candidates, missingFields };
   }
   const assumptions =
     company && (view === 'fte' || view === 'results') ? cleanAssumptions(c.assumptions, company, parameters) : null;
@@ -308,16 +311,17 @@ export function buildSnapshot(
 
   if (company) {
     const usedFte = effectiveTotalFte(company);
+    const missing = new Set(ctx.view === 'research' ? ctx.research?.missingFields : []);
     snapshot.company = {
       companyName: company.companyName || null,
-      revenueEur: eur(company.revenueEur),
-      profitEur: eur(company.profitEur),
-      totalFteEntered: fte(company.totalFte),
-      avgRevenuePerFteEur: eur(company.avgRevenuePerFte),
-      totalFteCalculatedFromRevenue: fte(totalFteCalculated(company)),
-      totalFteUsedForMapping: fte(usedFte),
-      costCalculatedEur: eur(company.revenueEur - company.profitEur),
-      avgLoadedCostPerFteEur: eur(company.avgLoadedCostPerFte),
+      revenueEur: missing.has('revenueEur') ? null : eur(company.revenueEur),
+      profitEur: missing.has('profitEur') ? null : eur(company.profitEur),
+      totalFteEntered: missing.has('totalFte') ? null : fte(company.totalFte),
+      avgRevenuePerFteEur: missing.has('avgRevenuePerFte') ? null : eur(company.avgRevenuePerFte),
+      totalFteCalculatedFromRevenue: missing.has('revenueEur') || missing.has('avgRevenuePerFte') ? null : fte(totalFteCalculated(company)),
+      totalFteUsedForMapping: usedFte > 0 ? fte(usedFte) : null,
+      costCalculatedEur: missing.has('revenueEur') || missing.has('profitEur') ? null : eur(company.revenueEur - company.profitEur),
+      avgLoadedCostPerFteEur: missing.has('avgLoadedCostPerFte') ? null : eur(company.avgLoadedCostPerFte),
       industry: company.industryL1 || null,
       industrySegment: company.industrySegment || null,
       figuresConfirmed: ctx.view === 'research' ? false : company.researched,
@@ -341,6 +345,7 @@ export function buildSnapshot(
       phase: ctx.research.phase,
       phaseMeaning: ctx.research.phase ? PHASE_MEANING[ctx.research.phase] : null,
       candidates: ctx.research.candidates,
+      missingFields: ctx.research.missingFields,
     };
   }
 
