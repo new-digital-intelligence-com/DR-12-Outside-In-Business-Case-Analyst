@@ -129,6 +129,10 @@ export default function AssessmentEditor({
         throw new Error(
           "Your analyst published a newer version. Reload the assessment before saving your settings.",
         );
+      if ((current.settingsVersion || 0) !== (saved.settingsVersion || 0))
+        throw new Error(
+          "This account has newer saved settings. Reload this link to review them before saving. Your pending edits will be restored in this browser.",
+        );
       const response = await portalFetch<{ assessment: SavedAssessment }>(
         endpoint,
         "PATCH",
