@@ -278,6 +278,12 @@ export async function generateReportExcel(options: ExcelReportOptions): Promise<
   const targetRow = summary.row(["Target AI FTE", ref("Process value", `D${total}`, totals.targetAiFte), "Capacity addressed by the scenario"]);
   summary.ws.getCell(targetRow, 3).numFmt = DECIMAL;
   summary.row(["One-time implementation", ref("Process value", `K${total}`, totals.implementationCostEur), "Implementation investment across all waves"]);
+  const implementationMonths = summary.row([
+    "Program implementation time (months)",
+    { formula: `MAX('Implementation waves'!E8:E${waves.ws.rowCount})`, result: Math.max(0, ...result.waves.map(w => w.goLiveMonth)) },
+    "Time from program start to the final wave’s go-live month",
+  ]);
+  summary.ws.getCell(implementationMonths, 3).numFmt = INTEGER;
   const endMonth = result.monthly.at(-1)!;
   summary.row(["36-month net P&L", ref("Process cash flow", `J${processCash.ws.rowCount}`, endMonth.cumulativeNetPnLEur), "Includes rollout timing and implementation costs"]);
   totalRow(summary, ["02 · AI-enabled software transformation", null, sp.basis === "actual" ? "Client-entered software cost scenario" : "Revenue-based benchmark cost scenario"]);

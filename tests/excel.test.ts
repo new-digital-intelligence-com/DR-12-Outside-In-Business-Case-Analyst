@@ -11,7 +11,7 @@ import type { AssessmentData } from "../src/lib/portal/types";
 import type { AiEmployeeLinks } from "../src/lib/types";
 
 const input = { companyName: "Export verification fixture", revenueEur: 1e8, profitEur: 1e7, totalFte: 500, avgRevenuePerFte: 200000, industryL1: "Manufacturing", industrySegment: "", avgLoadedCostPerFte: 60000, researched: false, source: { kind: "manual" as const, note: "Client figures entered manually." } };
-const data: AssessmentData = { input, parameters: DEFAULT_PARAMETERS, assumptions: seedFunctionAssumptions(input), software: { ...DEFAULT_SOFTWARE, replacementPct: 0.87 } };
+const data: AssessmentData = { input, parameters: { ...DEFAULT_PARAMETERS, numberOfWaves: 6, implementationDurationPerWaveMonths: 3 }, assumptions: seedFunctionAssumptions(input), software: { ...DEFAULT_SOFTWARE, replacementPct: 0.87 } };
 const links: AiEmployeeLinks = { catalogVersion: "unit", source: "snapshot", byFunction: Object.fromEntries(data.assumptions.map(a => [a.l2Code, [{ code: "FO-01", name: "Template fixture", category: "Front office", tagline: "", videoUrl: "https://example.com/demo" }]])) };
 const options = { data, logo: null, aiEmployees: links, original: false, version: 3, generatedAt: new Date("2026-12-12T12:00:00Z") };
 async function load(bytes: Buffer) {
@@ -49,6 +49,7 @@ test("Excel contains all functions, styled top ten, numeric finances, templates 
   assert.equal(priority.pageSetup.fitToWidth, 1);
   const summary = wb.getWorksheet("Summary")!;
   assert.equal((valueFor(summary, "Total annual value") as ExcelJS.CellFormulaValue).result, result.totals.totalAnnualValueEur);
+  assert.deepEqual(valueFor(summary, "Program implementation time (months)"), { formula: "MAX('Implementation waves'!E8:E13)", result: 18 });
   assert.equal((valueFor(summary, "Annual net savings at full rollout") as ExcelJS.CellFormulaValue).result, software.annualSavings);
   const detail = wb.getWorksheet("Process value")!;
   assert.equal(detail.getCell("J73").formula, "SUM(J8:J72)");

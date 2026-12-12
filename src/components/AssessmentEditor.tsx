@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-html-link-for-pages -- Full navigation honors the unsaved-change prompt. */
 /* eslint-disable @next/next/no-img-element -- Client uploads are validated inline image data. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiEmployeeLinks } from "@/lib/types";
 import type {
   AssessmentData,
@@ -50,6 +50,7 @@ export default function AssessmentEditor({
   const [mappingDirty, setMappingDirty] = useState(false);
   const [aiEmployees, setAiEmployees] = useState<AiEmployeeLinks | null>(null);
   const [clientUrl, setClientUrl] = useState("");
+  const clientLinkInput = useRef<HTMLInputElement>(null);
   const dirty =
     JSON.stringify(data) !==
       JSON.stringify({
@@ -190,6 +191,18 @@ export default function AssessmentEditor({
       setBusy(false);
     }
   }
+  async function copyClientLink(url: string) {
+    setError("");
+    setMessage("");
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage("Client link copied. Clients can review, edit and download without signing in.");
+    } catch {
+      clientLinkInput.current?.focus();
+      clientLinkInput.current?.select();
+      setMessage("Client link ready. Select and copy the URL above to share it.");
+    }
+  }
   async function clientLink() {
     // Sharing a draft is an explicit action; preserve the first shared version.
     if (saved.status === "draft") {
@@ -205,12 +218,7 @@ export default function AssessmentEditor({
       );
       const url = `${window.location.origin}${link.path}`;
       setClientUrl(url);
-      try {
-        await navigator.clipboard.writeText(url);
-        setMessage("Client link copied. Clients can review, edit and download without signing in.");
-      } catch {
-        setMessage("Client link ready. Select and copy the URL above to share it.");
-      }
+      await copyClientLink(url);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -259,14 +267,14 @@ export default function AssessmentEditor({
         </div>
         <div className="flex max-w-full flex-col gap-3">
         <div className="flex flex-wrap gap-2">
-          {analyst && (
+          {analyst && (!clientUrl || saved.status === "draft") && (
             <button
               className="portal-secondary"
               disabled={busy || mappingDirty || (saved.status === "shared" && dirty)}
               onClick={() => void clientLink()}
-              title={saved.status === "draft" ? "Save and share this assessment with anyone who has the link" : "Copy the external client assessment link"}
+              title={saved.status === "draft" ? "Save and share this assessment with anyone who has the link" : "Get the external client assessment link"}
             >
-              {saved.status === "draft" ? "Create client link" : clientUrl ? "Copy client link" : "Get client link"}
+              {saved.status === "draft" ? "Create client link" : "Get client link"}
             </button>
           )}
           <button
@@ -300,8 +308,11 @@ export default function AssessmentEditor({
         {analyst && clientUrl && saved.status === "shared" && (
           <div className="space-y-1">
             <label htmlFor="client-assessment-link" className="text-xs font-semibold text-slate-600">External client assessment link</label>
-            <div className="flex items-center gap-2">
-              <input id="client-assessment-link" className="portal-input min-w-0 flex-1 text-xs" readOnly value={clientUrl} onFocus={(e) => e.target.select()} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={clientLinkInput} id="client-assessment-link" className="portal-input min-w-0 flex-1 basis-full text-xs sm:basis-0" readOnly value={clientUrl} onFocus={(e) => e.target.select()} />
+              <button type="button" className="portal-secondary shrink-0 whitespace-nowrap" disabled={busy} onClick={() => void copyClientLink(clientUrl)}>
+                Copy link
+              </button>
               <a className="portal-secondary" href={clientUrl} target="_blank" rel="noopener noreferrer">Open</a>
             </div>
             <p className="text-xs text-slate-500">Anyone with this link can review and download. Sign-in is only needed to save settings.</p>

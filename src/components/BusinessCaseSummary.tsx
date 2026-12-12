@@ -5,6 +5,7 @@ import { formatEur, formatFte, formatMonths } from '@/lib/format';
 
 export default function BusinessCaseSummary({ result }: { result: AssessmentResult }) {
   const { totals } = result;
+  const implementationMonths = Math.max(0, ...result.waves.map((wave) => wave.goLiveMonth));
   // No positive annual value means the implementation cost is never paid back.
   const paybackMonths =
     totals.totalAnnualValueEur > 0 ? totals.implementationCostEur / (totals.totalAnnualValueEur / 12) : NaN;
@@ -15,11 +16,12 @@ export default function BusinessCaseSummary({ result }: { result: AssessmentResu
     { label: 'Revenue uplift / yr', value: formatEur(totals.revenueUpliftEur, { compact: true }) },
     { label: 'Target AI FTE', value: formatFte(totals.targetAiFte) },
     { label: 'One-time implementation cost', value: formatEur(totals.implementationCostEur, { compact: true }) },
+    { label: 'Program implementation time', value: formatMonths(implementationMonths) },
     { label: 'Approx. payback', value: formatMonths(paybackMonths) },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 print:grid-cols-4">
       {tiles.map((t) => (
         <div key={t.label} className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">{t.label}</p>
