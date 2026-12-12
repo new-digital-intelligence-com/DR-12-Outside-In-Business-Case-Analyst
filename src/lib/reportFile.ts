@@ -1,11 +1,11 @@
 /** The report's file name, for the download and the email attachment alike. */
-export function reportFilename(companyName: string): string {
+export function reportFilename(companyName: string, format: "pdf" | "xlsx" = "pdf"): string {
   // Characters that file systems reject, and control characters, become spaces.
   const name = companyName
     .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return `${name || 'Company'} - AI Opportunity Assessment.pdf`;
+  return `${name || 'Company'} - AI Opportunity Assessment.${format}`;
 }
 
 /** The file name in printable ASCII ("Škoda" → "Skoda"), for headers that take nothing else. */

@@ -49,6 +49,7 @@ export default function AssessmentEditor({
   const [message, setMessage] = useState("");
   const [mappingDirty, setMappingDirty] = useState(false);
   const [aiEmployees, setAiEmployees] = useState<AiEmployeeLinks | null>(null);
+  const [clientUrl, setClientUrl] = useState("");
   const dirty =
     JSON.stringify(data) !==
       JSON.stringify({
@@ -75,6 +76,17 @@ export default function AssessmentEditor({
       .catch(() => undefined);
   }, [analyst]);
   useEffect(() => {
+    let active = true;
+    if (analyst && saved.status === "shared") {
+      void portalFetch<{ path: string | null }>(`/api/assessments/${saved.id}/share`)
+        .then(({ path }) => {
+          if (active && path) setClientUrl(`${window.location.origin}${path}`);
+        })
+        .catch((e) => { if (active) setError(e.message); });
+    }
+    return () => { active = false; };
+  }, [analyst, saved.id, saved.status, saved.version]);
+  useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if ((dirty || mappingDirty) && !loginOpen) {
         e.preventDefault();
@@ -94,7 +106,7 @@ export default function AssessmentEditor({
     });
     return () => publishAssessment(null);
   }, [shown, tab]);
-  async function save() {
+  async function save(publish = false): Promise<SavedAssessment | undefined> {
     if (shareToken) {
       try {
         localStorage.setItem(
@@ -140,10 +152,12 @@ export default function AssessmentEditor({
           version: saved.version,
           settingsVersion: current.settingsVersion || 0,
           data,
-          ...(analyst ? { clientId: clientId || null, logo, status } : {}),
+          ...(analyst ? { clientId: clientId || null, logo, status: publish ? "shared" : status } : {}),
         },
       );
       setSaved(response.assessment);
+      setStatus(response.assessment.status);
+      if (response.assessment.status === "draft") setClientUrl("");
       setData({
         ...response.assessment.data,
         software: response.assessment.data.software || DEFAULT_SOFTWARE,
@@ -158,17 +172,45 @@ export default function AssessmentEditor({
           ? "Changes saved. The report now uses this version."
           : "Your settings are saved to your account. The analyst’s original assessment is preserved.",
       );
+      return response.assessment;
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  async function pdf() {
+  async function download(format: "pdf" | "xlsx") {
     setBusy(true);
     setError("");
     try {
-      await downloadAssessment(saved.id, original, shareToken, data);
+      await downloadAssessment(saved.id, original, shareToken, data, format);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function clientLink() {
+    // Sharing a draft is an explicit action; preserve the first shared version.
+    if (saved.status === "draft") {
+      const published = await save(true);
+      if (!published) return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const link = await portalFetch<{ path: string }>(
+        `/api/assessments/${saved.id}/share`, "POST",
+      );
+      const url = `${window.location.origin}${link.path}`;
+      setClientUrl(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        setMessage("Client link copied. Clients can review, edit and download without signing in.");
+      } catch {
+        setMessage("Client link ready. Select and copy the URL above to share it.");
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -215,17 +257,35 @@ export default function AssessmentEditor({
             </p>
           </div>
         </div>
+        <div className="flex max-w-full flex-col gap-3">
         <div className="flex flex-wrap gap-2">
+          {analyst && (
+            <button
+              className="portal-secondary"
+              disabled={busy || mappingDirty || (saved.status === "shared" && dirty)}
+              onClick={() => void clientLink()}
+              title={saved.status === "draft" ? "Save and share this assessment with anyone who has the link" : "Copy the external client assessment link"}
+            >
+              {saved.status === "draft" ? "Create client link" : clientUrl ? "Copy client link" : "Get client link"}
+            </button>
+          )}
           <button
             className="portal-secondary"
             disabled={busy || (!shareToken && dirty) || mappingDirty}
-            onClick={() => void pdf()}
+            onClick={() => void download("pdf")}
           >
             {busy
               ? "Working…"
               : original
                 ? "Download original PDF"
-                : "Download report"}
+                : "Download PDF"}
+          </button>
+          <button
+            className="portal-secondary"
+            disabled={busy || (!shareToken && dirty) || mappingDirty}
+            onClick={() => void download("xlsx")}
+          >
+            {original ? "Download original Excel" : "Download Excel"}
           </button>
           <button
             className="portal-primary"
@@ -236,6 +296,20 @@ export default function AssessmentEditor({
           >
             {analyst ? "Save changes" : "Save settings"}
           </button>
+        </div>
+        {analyst && clientUrl && saved.status === "shared" && (
+          <div className="space-y-1">
+            <label htmlFor="client-assessment-link" className="text-xs font-semibold text-slate-600">External client assessment link</label>
+            <div className="flex items-center gap-2">
+              <input id="client-assessment-link" className="portal-input min-w-0 flex-1 text-xs" readOnly value={clientUrl} onFocus={(e) => e.target.select()} />
+              <a className="portal-secondary" href={clientUrl} target="_blank" rel="noopener noreferrer">Open</a>
+            </div>
+            <p className="text-xs text-slate-500">Anyone with this link can review and download. Sign-in is only needed to save settings.</p>
+          </div>
+        )}
+        {analyst && saved.status === "draft" && (
+          <p className="max-w-lg text-xs text-slate-500">Create client link saves and shares this draft for access without login.</p>
+        )}
         </div>
       </div>
       {shareToken && (
@@ -343,29 +417,6 @@ export default function AssessmentEditor({
             <a className="portal-secondary" href="/?view=accounts">
               Manage client accounts
             </a>
-            {saved.status === "shared" && (
-              <button
-                className="portal-secondary"
-                onClick={async () => {
-                  try {
-                    const link = await portalFetch<{ path: string }>(
-                      `/api/assessments/${saved.id}/share`,
-                      "POST",
-                    );
-                    await navigator.clipboard.writeText(
-                      `${window.location.origin}${link.path}`,
-                    );
-                    setMessage(
-                      "Client link copied. No login is needed to review or edit; saving requires sign-in.",
-                    );
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              >
-                Copy client assessment link
-              </button>
-            )}
           </div>
           <p className="mt-3 text-xs text-slate-500">
             Save changes to apply access and branding. The first shared version

@@ -22,11 +22,12 @@ export async function downloadAssessment(
   original = false,
   shareToken?: string,
   data?: unknown,
+  format: "pdf" | "xlsx" = "pdf",
 ) {
   const response = await fetch(
     shareToken
-      ? `/api/shared/${shareToken}/pdf`
-      : `/api/assessments/${id}/pdf${original ? "?version=original" : ""}`,
+      ? `/api/shared/${shareToken}/${format}`
+      : `/api/assessments/${id}/${format}${original ? "?version=original" : ""}`,
     shareToken
       ? {
           method: "POST",
@@ -42,7 +43,11 @@ export async function downloadAssessment(
   const url = URL.createObjectURL(await response.blob());
   const a = document.createElement("a");
   a.href = url;
-  a.download = original ? "Original-assessment.pdf" : "Assessment.pdf";
+  const disposition = response.headers.get("Content-Disposition");
+  const filename = disposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  a.download = filename
+    ? `${original ? "Original - " : ""}${decodeURIComponent(filename)}`
+    : `${original ? "Original-assessment" : "Assessment"}.${format}`;
   document.body.append(a);
   a.click();
   a.remove();

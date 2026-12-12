@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { registerHooks } from "node:module";
+import ExcelJS from "exceljs";
 import { database } from "../src/lib/portal/db";
 import {
   acceptGoogleIdentity,
@@ -22,6 +24,7 @@ import {
   createShareLink,
   getAssessment,
   getSharedAssessment,
+  getShareLink,
   listAssessments,
   saveAssessment,
   saveSharedSettings,
@@ -34,10 +37,19 @@ import {
   PATCH as sharedPatch,
 } from "../src/app/api/shared/[token]/route";
 import { POST as sharedPdf } from "../src/app/api/shared/[token]/pdf/route";
+import { POST as sharedExcel } from "../src/app/api/shared/[token]/xlsx/route";
+import { POST as privateExcel } from "../src/app/api/assessments/[id]/xlsx/route";
+import { GET as shareLinkGet } from "../src/app/api/assessments/[id]/share/route";
 import { POST as authPost } from "../src/app/api/auth/route";
 
 let analyst: PortalUser, client: PortalUser, second: PortalUser;
 const origin = "https://assessment.test";
+// Next aliases this server-boundary marker; plain Node needs the equivalent for route tests.
+const serverMarker = registerHooks({ resolve(specifier, context, next) {
+  return specifier === "server-only"
+    ? next(path.join(process.cwd(), "tests/serverOnlyStub.ts"), context)
+    : next(specifier, context);
+} });
 function request(
   pathname: string,
   method = "GET",
@@ -92,9 +104,56 @@ before(() => {
   second = consumeEmailLink(issueEmailLink("second@client.test", "/")).user;
 });
 after(() => {
+  serverMarker.deregister();
   const dir = process.env.PORTAL_DATA_DIR!;
   database().close();
   rmSync(dir, { recursive: true });
+});
+test("reading the toolbar link never publishes a draft or creates a new link", async () => {
+  let a = saveAssessment(analyst, null, { data: data(), status: "draft" });
+  assert.equal(getShareLink(analyst, a.id), null);
+  assert.equal(getAssessment(analyst, a.id).status, "draft");
+  a = saveAssessment(analyst, a.id, { version: a.version, status: "shared" });
+  assert.equal(getShareLink(analyst, a.id), null);
+  const token = createShareLink(analyst, a.id);
+  assert.equal(getShareLink(analyst, a.id), token);
+  assert.equal(createShareLink(analyst, a.id), token);
+  assert.throws(() => getShareLink(client, a.id), PortalError);
+  const ctx = { params: Promise.resolve({ id: a.id }) };
+  assert.equal((await shareLinkGet(request("/"), ctx)).status, 401);
+  const read = await shareLinkGet(request("/", "GET", undefined, `oia_session=${newSession(analyst)}`), ctx);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).path, `/?share=${token}`);
+});
+
+test("Excel downloads allow anonymous client edits, preserve originals and enforce access and validation", async () => {
+  const a = saveAssessment(analyst, null, { data: data(), status: "shared" });
+  const token = createShareLink(analyst, a.id);
+  const ctx = { params: Promise.resolve({ token }) };
+  const edited = data();
+  edited.input.revenueEur = 234000000;
+  const download = await sharedExcel(request(`/api/shared/${token}/xlsx`, "POST", { data: edited }), ctx);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-type")!, /spreadsheetml.sheet/);
+  assert.match(download.headers.get("content-disposition")!, /\.xlsx/);
+  assert.equal(download.headers.get("cache-control"), "no-store");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await download.arrayBuffer());
+  assert.equal(wb.getWorksheet("Company inputs")!.getCell("C9").value, 234000000);
+  assert.equal(getSharedAssessment(token).data.input.revenueEur, 1e8);
+  const original = await sharedExcel(request(`/api/shared/${token}/xlsx`, "POST", { original: true, data: edited }), ctx);
+  await wb.xlsx.load(await original.arrayBuffer());
+  assert.equal(wb.getWorksheet("Company inputs")!.getCell("C9").value, 1e8);
+  const invalid = await sharedExcel(request(`/api/shared/${token}/xlsx`, "POST", { data: { ...edited, input: { ...edited.input, revenueEur: -1 } } }), ctx);
+  assert.equal(invalid.status, 400);
+  const privateCtx = { params: Promise.resolve({ id: a.id }) };
+  assert.equal((await privateExcel(request("/", "POST"), privateCtx)).status, 401);
+  assert.equal((await privateExcel(request("/", "POST", undefined, `oia_session=${newSession(second)}`), privateCtx)).status, 404);
+  const privateResult = await privateExcel(request("/", "POST", undefined, `oia_session=${newSession(analyst)}`), privateCtx);
+  assert.equal(privateResult.status, 200);
+  saveAssessment(analyst, a.id, { version: a.version, status: "draft" });
+  assert.equal(getShareLink(analyst, a.id), null);
+  assert.equal((await sharedExcel(request(`/api/shared/${token}/xlsx`, "POST", {}), ctx)).status, 404);
 });
 test("shared links permit anonymous review, require authentication for saving, and hide staff metadata", async () => {
   const a = saveAssessment(analyst, null, { data: data(), status: "shared" });

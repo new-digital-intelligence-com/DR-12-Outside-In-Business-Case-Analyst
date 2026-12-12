@@ -337,6 +337,16 @@ function saveSettings(
   return { ...assessment, data, settingsVersion: version, updatedAt };
 }
 
+export function getShareLink(user: PortalUser, id: string): string | null {
+  if (user.role !== "analyst")
+    throw new PortalError(403, "NDI Sales Analyst access is required.");
+  if (getAssessment(user, id).status !== "shared") return null;
+  const link = database()
+    .prepare("SELECT token FROM share_links WHERE assessment_id=?")
+    .get(id) as { token: string } | undefined;
+  return link?.token || null;
+}
+
 export function createShareLink(user: PortalUser, id: string) {
   if (user.role !== "analyst")
     throw new PortalError(403, "NDI Sales Analyst access is required.");
