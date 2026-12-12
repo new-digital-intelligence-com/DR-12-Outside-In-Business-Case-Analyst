@@ -78,15 +78,20 @@ export default function AssessmentEditor({
   }, [analyst]);
   useEffect(() => {
     let active = true;
-    if (analyst && saved.status === "shared") {
-      void portalFetch<{ path: string | null }>(`/api/assessments/${saved.id}/share`)
-        .then(({ path }) => {
-          if (active && path) setClientUrl(`${window.location.origin}${path}`);
-        })
-        .catch((e) => { if (active) setError(e.message); });
+    if (saved.status === "shared") {
+      if (shareToken) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Resolve the canonical client URL against the browser origin after hydration.
+        setClientUrl(`${window.location.origin}/?share=${encodeURIComponent(shareToken)}`);
+      } else {
+        void portalFetch<{ path: string | null }>(`/api/assessments/${saved.id}/share`)
+          .then(({ path }) => {
+            if (active && path) setClientUrl(`${window.location.origin}${path}`);
+          })
+          .catch((e) => { if (active) setError(e.message); });
+      }
     }
     return () => { active = false; };
-  }, [analyst, saved.id, saved.status, saved.version]);
+  }, [shareToken, saved.id, saved.status, saved.version]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if ((dirty || mappingDirty) && !loginOpen) {
@@ -305,7 +310,7 @@ export default function AssessmentEditor({
             {analyst ? "Save changes" : "Save settings"}
           </button>
         </div>
-        {analyst && clientUrl && saved.status === "shared" && (
+        {clientUrl && saved.status === "shared" && (
           <div className="space-y-1">
             <label htmlFor="client-assessment-link" className="text-xs font-semibold text-slate-600">External client assessment link</label>
             <div className="flex flex-wrap items-center gap-2">
@@ -315,7 +320,11 @@ export default function AssessmentEditor({
               </button>
               <a className="portal-secondary" href={clientUrl} target="_blank" rel="noopener noreferrer">Open</a>
             </div>
-            <p className="text-xs text-slate-500">Anyone with this link can review and download. Sign-in is only needed to save settings.</p>
+            <p className="text-xs text-slate-500">
+              Anyone with this link can review and download. {analyst
+                ? "Sign-in is only needed to save settings."
+                : "Your personal saved settings remain linked to your account."}
+            </p>
           </div>
         )}
         {analyst && saved.status === "draft" && (

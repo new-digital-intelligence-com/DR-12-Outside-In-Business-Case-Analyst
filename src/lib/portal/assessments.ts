@@ -338,8 +338,8 @@ function saveSettings(
 }
 
 export function getShareLink(user: PortalUser, id: string): string | null {
-  if (user.role !== "analyst")
-    throw new PortalError(403, "NDI Sales Analyst access is required.");
+  // Clients may retrieve an existing link only for assessments they can access.
+  // Publishing or creating a link remains an analyst action.
   if (getAssessment(user, id).status !== "shared") return null;
   const link = database()
     .prepare("SELECT token FROM share_links WHERE assessment_id=?")

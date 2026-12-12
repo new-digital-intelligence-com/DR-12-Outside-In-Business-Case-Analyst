@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const token = getShareLink(requireUser(request, true), (await context.params).id);
+    const token = getShareLink(requireUser(request), (await context.params).id);
     return NextResponse.json(
       { path: token ? `/?share=${token}` : null },
       { headers: { "Cache-Control": "no-store" } },

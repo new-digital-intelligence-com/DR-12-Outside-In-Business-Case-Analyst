@@ -39,7 +39,7 @@ import {
 import { POST as sharedPdf } from "../src/app/api/shared/[token]/pdf/route";
 import { POST as sharedExcel } from "../src/app/api/shared/[token]/xlsx/route";
 import { POST as privateExcel } from "../src/app/api/assessments/[id]/xlsx/route";
-import { GET as shareLinkGet } from "../src/app/api/assessments/[id]/share/route";
+import { GET as shareLinkGet, POST as shareLinkPost } from "../src/app/api/assessments/[id]/share/route";
 import { POST as authPost } from "../src/app/api/auth/route";
 
 let analyst: PortalUser, client: PortalUser, second: PortalUser;
@@ -124,6 +124,29 @@ test("reading the toolbar link never publishes a draft or creates a new link", a
   const read = await shareLinkGet(request("/", "GET", undefined, `oia_session=${newSession(analyst)}`), ctx);
   assert.equal(read.status, 200);
   assert.equal((await read.json()).path, `/?share=${token}`);
+});
+
+test("clients reopening saved assessments can copy the existing link without exposing their saved settings", async () => {
+  const a = saveAssessment(analyst, null, { data: data(), status: "shared" });
+  const token = createShareLink(analyst, a.id);
+  const ctx = { params: Promise.resolve({ id: a.id }) };
+  const clientCookie = `oia_session=${newSession(client)}`;
+  const secondCookie = `oia_session=${newSession(second)}`;
+  assert.equal((await shareLinkGet(request("/", "GET", undefined, clientCookie), ctx)).status, 404);
+  const edited = data();
+  edited.input.revenueEur = 234000000;
+  saveSharedSettings(token, client, { version: a.version, data: edited });
+  assert.ok(listAssessments(client).some(item => item.id === a.id));
+  const read = await shareLinkGet(request("/", "GET", undefined, clientCookie), ctx);
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await read.json(), { path: `/?share=${token}` });
+  assert.equal(getSharedAssessment(token, client).data.input.revenueEur, 234000000);
+  assert.equal(getSharedAssessment(token).data.input.revenueEur, 1e8);
+  assert.equal((await shareLinkGet(request("/", "GET", undefined, secondCookie), ctx)).status, 404);
+  assert.equal((await shareLinkPost(request("/", "POST", {}, clientCookie), ctx)).status, 403);
+  saveAssessment(analyst, a.id, { version: a.version, status: "draft" });
+  assert.equal((await shareLinkGet(request("/", "GET", undefined, clientCookie), ctx)).status, 404);
 });
 
 test("Excel downloads allow anonymous client edits, preserve originals and enforce access and validation", async () => {
