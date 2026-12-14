@@ -43,7 +43,7 @@ Google's OAuth audience must allow external clients. Microsoft uses MSAL Browser
 Optional integrations:
 
 - `ANTHROPIC_API_KEY`: live company research and the assessment assistant. Research is restricted to analysts. The authenticated assistant recomputes figures before explaining them; it cannot edit records or send messages. Browser conversation storage is separated by account.
-- `AI_EMPLOYEES_API_KEY`: refreshes NDI AI Employee names and demo links from the Sales Coach. Without it, the bundled public catalogue is used. Mapping lives in `src/data/aiEmployeeMap.ts`; refresh the fallback with `npm run ai-employees:snapshot`.
+- `AI_EMPLOYEES_API_TOKEN`: refreshes NDI AI Employee names and demo links from the AI employee master API (`/api/ai-employees?details=1`, the system of record); "Concept" AI Employees are left out. Without it, the bundled public catalogue is used. Mapping lives in `src/data/aiEmployeeMap.ts`; refresh the fallback with `npm run ai-employees:snapshot`.
 - `SAVED_RESEARCH_DIR`: research cache directory, defaulting to the Railway volume. Saved research suggestions are shared among analysts only.
 - `CHROMIUM_PATH`: browser executable for PDF generation; the Dockerfile sets `/usr/bin/chromium`.
 - `GMAIL_USER` / `GMAIL_APP_PASSWORD`: required for the client's **Email me a sign-in link** action and retained for the legacy analyst report-email endpoint. No invitation or report is emailed automatically.
