@@ -2,7 +2,7 @@
  * Which NDI AI Employees cover each of the 65 sub-functions (the l2Code values in model-data.json),
  * best fit first. Curated by hand from the AI Employees catalogue — names, taglines and features.
  *
- * At runtime, codes the catalogue doesn't list (or lists as "Concept", i.e. not built yet) are
+ * At runtime, codes the catalogue doesn't list are
  * skipped and the next candidate moves up, so a few spare candidates per row are deliberate.
  * Keep codes in sync with the catalogue when AI Employees are added or renamed.
  */

@@ -6,10 +6,7 @@ import type { AiEmployeeLinks, AiEmployeeSummary } from './types';
 /*
  * NDI's AI Employees catalogue, read from the AI employee master's API (the system of record) with
  * the secret AI_EMPLOYEES_API_TOKEN — server-side only, so neither the token nor the catalogue's
- * internal fields (maturity, priority, modules, sources) ever reach the browser.
- *
- * It asks for `?details=1`, the only form that carries each AI Employee's maturity: "Concept" ones
- * (not built yet) must never be presented as ready, so a response with no maturity at all is refused.
+ * other fields ever reach the browser. Every AI Employee it lists is used, "Concept" ones included.
  *
  * The master announces its next check in `nextCheckAt` and its cadence in `checkEveryMinutes`; this
  * asks shortly after, and sends the last `version` as an ETag so an unchanged catalogue costs an
@@ -17,7 +14,7 @@ import type { AiEmployeeLinks, AiEmployeeSummary } from './types';
  * with the app (npm run ai-employees:snapshot refreshes it).
  */
 
-const API_URL = 'https://ndi-employee-master-production.up.railway.app/api/ai-employees?details=1';
+const API_URL = 'https://ndi-employee-master-production.up.railway.app/api/ai-employees';
 const MINUTE = 60_000;
 const DEFAULT_CHECK_EVERY_MS = 60 * MINUTE;
 const AFTER_NEXT_CHECK_MS = 5 * MINUTE;
@@ -28,7 +25,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
 interface Catalog {
   version: string;
   source: AiEmployeeLinks['source'];
-  /** Built AI Employees by code. "Concept" ones (not built yet) are left out. */
+  /** Every AI Employee the catalogue lists, by code. */
   employees: Map<string, AiEmployeeSummary>;
 }
 
@@ -38,11 +35,6 @@ interface ApiEmployee {
   category?: unknown;
   tagline?: unknown;
   videoUrl?: unknown;
-  /** Master API with ?details=1: fields by category, e.g. { General: { Maturity: 'Proven' } }. */
-  details?: { fields?: Record<string, Record<string, unknown> | null> | null } | null;
-  /** The bundled snapshot and the former Sales Coach feed. */
-  internal?: { maturity?: unknown } | null;
-  maturity?: unknown;
 }
 
 /** The catalogue this server holds, and when to ask the API next. */
@@ -122,9 +114,6 @@ async function refresh(): Promise<void> {
     if (typeof data.version !== 'string' || !Array.isArray(data.aiEmployees)) {
       throw new Error('unexpected response shape');
     }
-    if (data.aiEmployees.length > 0 && !data.aiEmployees.some((e) => maturityOf(e as ApiEmployee) !== null)) {
-      throw new Error('no maturity in the response (needs ?details=1), so Concept AI Employees cannot be told apart');
-    }
 
     if (data.version !== state.catalog.version || state.catalog.source !== 'live') {
       state.catalog = { version: data.version, source: 'live', employees: publicEmployees(data.aiEmployees) };
@@ -163,7 +152,6 @@ function publicEmployees(list: unknown[]): Map<string, AiEmployeeSummary> {
   for (const item of list) {
     const e = item as ApiEmployee | null;
     if (!e || typeof e.code !== 'string' || typeof e.name !== 'string') continue;
-    if (maturityOf(e)?.toLowerCase() === 'concept') continue; // not built yet: never present it as ready
     employees.set(e.code, {
       code: e.code,
       name: e.name,
@@ -173,17 +161,6 @@ function publicEmployees(list: unknown[]): Map<string, AiEmployeeSummary> {
     });
   }
   return employees;
-}
-
-/** "Proven", "Concept", …: from the master's details.fields (any category, label "Maturity"), else the older shapes. */
-function maturityOf(e: ApiEmployee | null): string | null {
-  for (const group of Object.values(e?.details?.fields ?? {})) {
-    for (const [label, value] of Object.entries(group ?? {})) {
-      if (label.trim().toLowerCase() === 'maturity' && typeof value === 'string' && value.trim()) return value.trim();
-    }
-  }
-  const legacy = e?.internal?.maturity ?? e?.maturity;
-  return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : null;
 }
 
 function fromSnapshot(): Catalog {
