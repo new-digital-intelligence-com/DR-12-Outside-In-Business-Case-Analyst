@@ -92,4 +92,4 @@ export const AI_EMPLOYEE_MAP: Record<string, string[]> = {
 };
 
 /** How many AI Employees a report shows per sub-function. */
-export const MAX_AI_EMPLOYEES_PER_FUNCTION = 3;
+export const MAX_AI_EMPLOYEES_PER_FUNCTION = 4;
