@@ -14,6 +14,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+# Run the access and workbook regression tests before Railway can release this image.
+RUN npm test && npm run lint && npm run typecheck
+
 # NEXT_PUBLIC_* values are compiled into the browser code, so they must exist at build time.
 # Railway passes a service variable to the build only when it's declared here.
 ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID

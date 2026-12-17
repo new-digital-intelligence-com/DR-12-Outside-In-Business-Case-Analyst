@@ -29,7 +29,8 @@ import {
   saveAssessment,
   saveSharedSettings,
 } from "../src/lib/portal/assessments";
-import { DEFAULT_PARAMETERS } from "../src/data/model";
+import { DEFAULT_PARAMETERS, FTE_DEFAULTS, FUNCTIONS, INDUSTRY_LIST, pctFteFor } from "../src/data/model";
+import { DEFAULT_SOFTWARE } from "../src/lib/software";
 import { seedFunctionAssumptions } from "../src/lib/calc";
 import type { AssessmentData, PortalUser } from "../src/lib/portal/types";
 import {
@@ -39,6 +40,7 @@ import {
 import { POST as sharedPdf } from "../src/app/api/shared/[token]/pdf/route";
 import { POST as sharedExcel } from "../src/app/api/shared/[token]/xlsx/route";
 import { POST as privateExcel } from "../src/app/api/assessments/[id]/xlsx/route";
+import { POST as modelExcel } from "../src/app/api/admin/business-case-model/route";
 import { GET as shareLinkGet, POST as shareLinkPost } from "../src/app/api/assessments/[id]/share/route";
 import { POST as authPost } from "../src/app/api/auth/route";
 
@@ -147,6 +149,67 @@ test("clients reopening saved assessments can copy the existing link without exp
   assert.equal((await shareLinkPost(request("/", "POST", {}, clientCookie), ctx)).status, 403);
   saveAssessment(analyst, a.id, { version: a.version, status: "draft" });
   assert.equal((await shareLinkGet(request("/", "GET", undefined, clientCookie), ctx)).status, 404);
+});
+
+test("the generic model is restricted to current analysts, even with a valid share link", async () => {
+  const a = saveAssessment(analyst, null, { data: data(), status: "shared" });
+  const token = createShareLink(analyst, a.id);
+  const url = `/api/admin/business-case-model?share=${token}&assessment=${a.id}`;
+  assert.equal((await modelExcel(request(url, "POST"))).status, 401);
+  const cookie = `oia_session=${newSession(client)}`;
+  assert.equal((await modelExcel(request(url, "POST", {}, cookie))).status, 403);
+  const staff = `oia_session=${newSession(analyst)}`;
+  const foreign = request(url, "POST", {}, staff);
+  foreign.headers.set("origin", "https://other.test");
+  assert.equal((await modelExcel(foreign)).status, 403);
+
+  const download = await modelExcel(request(url, "POST", { data: data() }, staff));
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-disposition")!, /NDI Business Case Model\.xlsx/);
+  assert.match(download.headers.get("content-type")!, /spreadsheetml\.sheet/);
+  assert.match(download.headers.get("cache-control")!, /no-store/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await download.arrayBuffer());
+  const at = (tab: string, address: string) => book.getWorksheet(tab)!.getCell(address);
+  for (let r = 6; r <= 12; r++) assert.equal(at("Inputs", `C${r}`).value, null);
+  for (const address of ["C11", "C12"]) assert.equal(at("Software", address).value, null);
+  assert.equal(at("Inputs", "C20").value, DEFAULT_PARAMETERS.totalCostPerAiEmployeeEur);
+  assert.equal(at("Software", "C13").value, DEFAULT_SOFTWARE.replacementPct);
+  assert.equal(at("Inputs", "C7").dataValidation.type, "list");
+  const profiles = book.getWorksheet("Profiles")!;
+  assert.equal(profiles.rowCount, INDUSTRY_LIST.length + 8);
+  assert.doesNotMatch(profiles.pageSetup.printArea ?? "", /undefined/);
+  FUNCTIONS.forEach((f, index) => {
+    const r = 8 + index;
+    assert.equal(at("Mapping", `C${r}`).value, f.l2Code);
+    assert.equal(at("Mapping", `K${r}`).value, FTE_DEFAULTS[f.l2Code].aiCapability);
+    assert.equal(at("Mapping", `I${r}`).value, null);
+    assert.equal(profiles.getCell(8, index + 4).value, pctFteFor(f.l2Code, ""));
+    INDUSTRY_LIST.forEach(({l2Name}, j) =>
+      assert.equal(profiles.getCell(j + 9, index + 4).value, pctFteFor(f.l2Code, l2Name)));
+    assert.match(at("Mapping", `E${r}`).formula, /INDEX\(Profiles!/);
+    assert.match(at("Value", `N${r}`).formula, /RANK\(.+SUMPRODUCT/);
+    assert.match(at("Value", `O${r}`).formula, /ROUNDUP/);
+    assert.match(at("Priorities", `C${r}`).formula, /INDEX/);
+    assert.match(at("Opportunities", `D${r}`).formula, /Mapping!/);
+  });
+  assert.match(at("Waves", "M19").formula, /SUMIF/);
+  assert.match(at("ProcessCash", "H43").formula, /SUMIFS/);
+  assert.equal(at("Summary", "C19").formula, "ProcessCash!J43");
+  assert.equal(at("Summary", "C27").formula, "Software!C36");
+  assert.match(at("Software", "C37").formula, /SoftwareCash!J8:J127/);
+  assert.match(at("SoftwareCash", "I127").formula, /I126\+H127/);
+  assert.match(at("Sensitivity", "G11").formula, /SoftwareCash!O43/);
+  book.eachSheet(ws => {
+    assert.equal(ws.getImages().length, 0);
+    ws.eachRow(row => row.eachCell(c => {
+      assert.doesNotMatch(c.text, /Client access fixture|@client\.test|staff@/);
+      assert.ok(!c.text.includes(a.id) && !c.text.includes(token));
+      if (c.formula) assert.doesNotMatch(c.formula, /#REF!|undefined/);
+    }));
+  });
+  database().prepare("DELETE FROM sessions WHERE hash=?").run(hash(staff.split("=")[1]));
+  assert.equal((await modelExcel(request(url, "POST", undefined, staff))).status, 401);
 });
 
 test("Excel downloads allow anonymous client edits, preserve originals and enforce access and validation", async () => {

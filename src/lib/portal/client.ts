@@ -40,14 +40,31 @@ export async function downloadAssessment(
     const data = await response.json();
     throw new Error(data.error || "Report download failed.");
   }
+  return saveDownload(
+    response,
+    `${original ? "Original-assessment" : "Assessment"}.${format}`,
+    original ? "Original - " : "",
+  );
+}
+
+export async function downloadBusinessCaseModel() {
+  const response = await fetch("/api/admin/business-case-model", { method: "POST" });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error || "Model download failed. Please try again.");
+  }
+  return saveDownload(response, "NDI Business Case Model.xlsx");
+}
+
+async function saveDownload(response: Response, fallback: string, prefix = "") {
   const url = URL.createObjectURL(await response.blob());
   const a = document.createElement("a");
   a.href = url;
   const disposition = response.headers.get("Content-Disposition");
   const filename = disposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   a.download = filename
-    ? `${original ? "Original - " : ""}${decodeURIComponent(filename)}`
-    : `${original ? "Original-assessment" : "Assessment"}.${format}`;
+    ? prefix + decodeURIComponent(filename)
+    : fallback;
   document.body.append(a);
   a.click();
   a.remove();

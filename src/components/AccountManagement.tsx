@@ -1,7 +1,60 @@
 "use client";
 import { useEffect, useState } from "react";
-import { portalFetch } from "@/lib/portal/client";
+import { downloadBusinessCaseModel, portalFetch } from "@/lib/portal/client";
 import { ROLE_LABELS, type PortalUser, type Role } from "@/lib/portal/types";
+
+function ModelDownload() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function download() {
+    setPending(true);
+    setError("");
+    try {
+      await downloadBusinessCaseModel();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="model-title"
+      className="rounded-xl border border-slate-200 bg-blue-50 p-5"
+    >
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 id="model-title" className="font-semibold text-blue-700">
+            Business case model
+          </h2>
+          <p className="mt-1 text-sm text-slate-700" id="model-description">
+            Start with blank company inputs, editable benchmarks and Excel
+            formulas for both process and software transformation. No client
+            data is included.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="portal-primary min-h-11 shrink-0 gap-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700"
+          aria-describedby="model-description"
+          disabled={pending}
+          onClick={download}
+        >
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+          </svg>
+          <span aria-live="polite">
+            {pending ? "Preparing model…" : "Download model (Excel)"}
+          </span>
+        </button>
+      </div>
+      {error && <p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 export default function AccountManagement({
   currentUser,
 }: {
@@ -43,6 +96,7 @@ export default function AccountManagement({
           advance.
         </p>
       </div>
+      {currentUser.role === "analyst" && <ModelDownload />}
       <form
         className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2"
         onSubmit={async (e) => {

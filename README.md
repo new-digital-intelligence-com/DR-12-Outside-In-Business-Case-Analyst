@@ -15,6 +15,14 @@ The report contains one complete priority table with all 65 functions, the top t
 
 During research, **Fill missing fields manually** stops the current search and opens the editable profile without clearing available figures. Research gaps remain blank; an explicit zero is preserved as a real value. The form identifies missing required inputs, accepts either headcount or revenue per FTE, and derives the other where appropriate. The assistant receives missing values as unknown. The landing page is rendered per request so fresh page loads use the current release.
 
+## Generic Excel model
+
+NDI Sales Analysts can open **Accounts & roles → Download model (Excel)** without opening an assessment. The same-origin `POST /api/admin/business-case-model` checks the current analyst session. It uses only the built-in assumptions, workforce benchmarks and public AI employee examples. It ignores assessment IDs, share links and request bodies. No company figures, research, client settings or logos are included.
+
+Open the file in Excel with automatic calculation enabled. Enter revenue, profit (zero for break-even), loaded cost and either FTE or revenue per FTE on **Inputs**. Choose an industry segment or leave it blank for the generic profile. **Mapping** lets you override individual FTE counts and revenue allocation shares independently. Clear an override to restore its estimate. **Software** accepts either revenue-based estimates or both annual costs, including explicit zeros. The two cases calculate separately. The existing per-assessment Excel report remains a snapshot.
+
+When updating `src/lib/calc.ts` or `src/lib/software.ts`, check the corresponding formulas in `src/lib/modelExcel.ts`. After the automated tests, compare ranked functions, waves, 36-month results and payback with the app in desktop Excel. Check a blank workbook, an industry above the scaling threshold, a zero replacement share and an actual-cost scenario. To roll back, revert the release commit and redeploy through `main`. No database or environment changes are required.
+
 ## Business cases
 
 **Agentic process transformation** uses the existing Excel-derived calculation engine: 65 sub-functions across nine business functions, industry FTE profiles, AI coverage, delivery costs, benefits, priorities, sequencing and a 36-month model. Company inputs come from live/saved research or company figures entered by the analyst. Missing research figures must be supplied by the user. Company inputs and process assumptions remain editable; benchmarks are identified as estimates.
@@ -58,6 +66,6 @@ npm run typecheck
 npm run build
 ```
 
-These commands check the source without starting a local website. Tests cover Google role restrictions, email verification/replay/expiry, Microsoft identity isolation, session revocation, anonymous shared access, per-client settings, link revocation, original versions, concurrent saves, input validation, persistence and software cash flows.
+The Railway Docker build runs these checks before release. Tests cover Google role restrictions, email verification/replay/expiry, Microsoft identity isolation, session revocation, analyst-only model downloads, anonymous shared access, per-client settings, link revocation, original versions, concurrent saves, input validation, persistence and software cash flows.
 
 `src/lib/portal/` owns storage, authentication and authorization. `/api/assessments/[id]/pdf` fetches the authorized saved assessment and calculates the report server-side. `src/lib/pdf.ts` renders the temporary internal `/print/[token]` report with Chromium. `src/lib/calc.ts` and `src/data/model-data.json` retain the original spreadsheet-based process model; `src/lib/assistant/` owns the grounded assistant.
