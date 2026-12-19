@@ -1,5 +1,6 @@
 import type { CompanyInput, FunctionAssumption, Parameters } from "../types";
 import type { SoftwareParameters } from "../software";
+import type { ModelSnapshot } from "../models/definition";
 
 export type Role = "analyst" | "client";
 export const ROLE_LABELS: Record<Role, string> = {
@@ -18,6 +19,7 @@ export interface AssessmentData {
   assumptions: FunctionAssumption[];
   parameters: Parameters;
   software?: SoftwareParameters;
+  customModel?: ModelSnapshot;
 }
 export interface SavedAssessment {
   id: string;

@@ -15,6 +15,19 @@ The report contains one complete priority table with all 65 functions, the top t
 
 During research, **Fill missing fields manually** stops the current search and opens the editable profile without clearing available figures. Research gaps remain blank; an explicit zero is preserved as a real value. The form identifies missing required inputs, accepts either headcount or revenue per FTE, and derives the other where appropriate. The assistant receives missing values as unknown. The landing page is rendered per request so fresh page loads use the current release.
 
+## Model management
+
+Sign in as an analyst or client and open **Model management** in the sidebar. On a narrow screen, open the navigation menu first. Analysts can find **Accounts & roles** under **Admin** at the bottom.
+
+1. Choose **Create new model** to describe a product, its customers and the outcome to measure. Alternatively, choose **Upload model** and provide a file, public HTTPS page or worked example.
+2. Review the AI suggestions and questions. Enter answers or instructions and choose **Apply answers with AI** to revise the draft. You can also edit names, units, inputs and formulas directly. Check the preview and save a draft to return later.
+3. Confirm the assumptions and choose **Approve model**. The approved calculator becomes available in your private library. Adjust and save its parameter values at any time. **Edit model** opens a separate draft for changes to its structure. Approval replaces the live version with the reviewed draft, including its values.
+4. Open an assessment and choose **Custom model** to attach an approved copy. Edit its inputs independently and save the assessment or personal settings. Later changes in the library leave saved copies intact. The web, PDF and Excel reports show this calculation separately from the two built-in cases. Sharing an assessment exposes the attached description, parameters, formulas and results. Source files, draft notes and the rest of the library stay private.
+
+Models support up to 50 numeric parameters and 25 ordered results. Use unique letter-led keys with letters, digits and underscores. Formulas use decimal numbers, parameters, previous results, parentheses and the four arithmetic operations. A percentage input of 15 represents 15%, so use `volume * rate / 100`. The app checks and runs each formula without executing uploaded code. Complex workbook logic may require simplification. Check the draft against the source before approval.
+
+AI review uses the existing Anthropic configuration and requires a signed-in session. Only provide material you are allowed to send to the provider. The app accepts one file up to 5 MB (XLSX, CSV, TSV, PDF, TXT, MD, JSON, PNG, JPEG or WebP). Text and visible Excel cells are limited to 60,000 characters. The browser extracts workbook values and formulas locally. Public pages use the provider's domain-restricted web fetch and require a matching fetch result. The application stores model definitions and review drafts in the account-scoped `business_models` table on the existing SQLite volume. No new service or credentials are required.
+
 ## Generic Excel model
 
 NDI Sales Analysts can open **Accounts & roles → Download model (Excel)** without opening an assessment. The same-origin `POST /api/admin/business-case-model` checks the current analyst session. It uses only the built-in assumptions, workforce benchmarks and public AI employee examples. It ignores assessment IDs, share links and request bodies. No company figures, research, client settings or logos are included.

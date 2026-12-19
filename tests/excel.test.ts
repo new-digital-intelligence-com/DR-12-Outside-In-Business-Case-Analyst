@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import sharp from "sharp";
@@ -24,6 +25,18 @@ function valueFor(ws: ExcelJS.Worksheet, label: string): ExcelJS.CellValue {
   ws.eachRow(row => { if (row.getCell(2).value === label) value = row.getCell(3).value; });
   return value;
 }
+
+test("custom model export recalculates numeric results and keeps expressions literal", async () => {
+  const customModel = { id: randomUUID(), revision: 1, definition: {
+    name: "Capacity", description: "Hours saved",
+    parameters: [{ key: "hours", label: "Hours", unit: "h", value: 30 }],
+    outputs: [{ key: "saved", label: "Saved", unit: "h", formula: "hours / 2" }],
+  } };
+  const wb = await load(await generateReportExcel({ ...options, data: { ...data, customModel } }));
+  const ws = wb.getWorksheet("Custom model")!;
+  assert.equal(ws.getCell("E10").value, 15);
+  assert.equal(ws.getCell("G10").value, "hours / 2");
+});
 
 test("Excel contains all functions, styled top ten, numeric finances, templates and reconciled report totals", async () => {
   const wb = await load(await generateReportExcel(options));

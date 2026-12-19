@@ -55,7 +55,7 @@ const initial: StoreState = {
   assessment: null,
   research: null,
   fte: null,
-  desktopOpen: true,
+  desktopOpen: false,
   drawerOpen: false,
   isDesktop: true,
 };

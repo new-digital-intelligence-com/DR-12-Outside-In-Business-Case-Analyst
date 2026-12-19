@@ -12,6 +12,8 @@ import AiOpportunityTable from "./AiOpportunityTable";
 import { formatEur } from "@/lib/format";
 import SoftwareBusinessCase from "./SoftwareBusinessCase";
 import type { SoftwareParameters } from "@/lib/software";
+import { formatValue, type ModelSnapshot } from "@/lib/models/definition";
+import { OutputPreview } from "./models/ModelFields";
 
 export default function ReportContent({
   input,
@@ -19,6 +21,7 @@ export default function ReportContent({
   aiEmployees,
   logo,
   software,
+  customModel,
 }: {
   input: CompanyInput;
   result: AssessmentResult;
@@ -26,6 +29,7 @@ export default function ReportContent({
   aiEmployees?: AiEmployeeLinks | null;
   logo?: string | null;
   software?: SoftwareParameters;
+  customModel?: ModelSnapshot;
 }) {
   return (
     <div id="report-root" className="space-y-8 bg-slate-50 p-1">
@@ -123,6 +127,24 @@ export default function ReportContent({
       </section>
 
       <SoftwareBusinessCase input={input} parameters={software} />
+      {customModel && (
+        <section className="print-breakable space-y-4 rounded-xl border border-slate-200 bg-white p-5 [overflow-wrap:anywhere] print:break-before-page">
+          <p className="text-xs font-semibold tracking-widest text-blue-700">CUSTOM MODEL · V{customModel.revision}</p>
+          <h2 className="text-xl font-semibold">{customModel.definition.name}</h2>
+          <p className="text-sm text-slate-600">{customModel.definition.description}</p>
+          <p className="text-xs text-slate-500">This scenario is separate from the process and software totals.</p>
+          <OutputPreview definition={customModel.definition} />
+          <h3 className="text-sm font-semibold">Parameters</h3>
+          <dl className="divide-y divide-slate-100">
+            {customModel.definition.parameters.map(p => (
+              <div key={p.key} className="flex justify-between gap-4 py-2 text-sm print:break-inside-avoid">
+                <dt>{p.label} <code className="text-xs text-slate-500">({p.key})</code></dt>
+                <dd className="text-right font-medium tabular-nums">{formatValue(p.value, p.unit)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </div>
   );
 }

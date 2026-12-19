@@ -37,6 +37,12 @@ export function database() {
     CREATE TABLE IF NOT EXISTS email_signins (hash TEXT PRIMARY KEY, email TEXT NOT NULL, return_to TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth_states (hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, return_to TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS microsoft_identities (subject TEXT PRIMARY KEY, user_id TEXT UNIQUE NOT NULL REFERENCES users(id));
+    CREATE TABLE IF NOT EXISTS business_models (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id),
+      version INTEGER NOT NULL, updated_at TEXT NOT NULL,
+      source TEXT NOT NULL, active TEXT, draft TEXT, CHECK(active IS NOT NULL OR draft IS NOT NULL)
+    );
+    CREATE INDEX IF NOT EXISTS models_by_owner ON business_models(owner_id, updated_at DESC);
   `);
   databases.set(filename, db);
   return db;

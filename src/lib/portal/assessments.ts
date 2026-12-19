@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { FUNCTIONS } from "@/data/model";
+import { snapshotSchema } from "../models/definition";
+import { verifySnapshot } from "../models/store";
 import { database, transaction } from "./db";
 import { PortalError, userById } from "./security";
 import type {
@@ -33,6 +35,7 @@ const candidate = z.object({
   description: z.string().max(3000),
 });
 const dataSchema = z.object({
+  customModel: snapshotSchema.optional(),
   input: z.object({
     companyName: z.string().trim().min(1).max(200),
     revenueEur: amount,
@@ -228,6 +231,7 @@ export function saveAssessment(
       body.data === undefined && previous
         ? previous.data
         : validateData(body.data);
+    verifySnapshot(data.customModel, previous?.data.customModel, user);
     const clientId =
       body.clientId === undefined
         ? (previous?.clientId ?? null)
@@ -326,6 +330,7 @@ function saveSettings(
       "A newer version is available. Reload before saving your settings.",
     );
   const data = validateData(body.data);
+  verifySnapshot(data.customModel, assessment.data.customModel, user);
   const version = (assessment.settingsVersion || 0) + 1;
   const updatedAt = new Date().toISOString();
   database()

@@ -16,5 +16,5 @@ export default async function PrintPage({ params }: { params: Promise<{ token: s
     );
   }
 
-  return <ReportContent input={stashed.input} result={stashed.result} aiEmployees={aiEmployees} logo={stashed.logo} software={stashed.software} />;
+  return <ReportContent input={stashed.input} result={stashed.result} aiEmployees={aiEmployees} logo={stashed.logo} software={stashed.software} customModel={stashed.customModel} />;
 }

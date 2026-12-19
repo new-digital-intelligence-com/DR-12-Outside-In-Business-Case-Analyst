@@ -30,6 +30,7 @@ export async function POST(
       result: computeAssessment(data.input, data.assumptions, data.parameters),
       logo: assessment.logo,
       software: data.software,
+      customModel: data.customModel,
     });
     return new NextResponse(pdf as unknown as BodyInit, {
       headers: {

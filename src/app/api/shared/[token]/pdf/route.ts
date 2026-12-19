@@ -9,6 +9,7 @@ import {
   sameOrigin,
 } from "@/lib/portal/security";
 import { computeAssessment } from "@/lib/calc";
+import { verifySnapshot } from "@/lib/models/store";
 import { generateReportPdf } from "@/lib/pdf";
 import { attachmentDisposition, reportFilename } from "@/lib/reportFile";
 export async function POST(
@@ -27,12 +28,14 @@ export async function POST(
         ? validateData(body.data)
         : assessment.data;
     if (!data) throw new PortalError(404, "No original report is available.");
+    if (!body.original) verifySnapshot(data.customModel, assessment.data.customModel, currentUser(request));
     const pdf = await generateReportPdf({
       origin: process.env.APP_ORIGIN || new URL(request.url).origin,
       input: data.input,
       result: computeAssessment(data.input, data.assumptions, data.parameters),
       logo: assessment.logo,
       software: data.software,
+      customModel: data.customModel,
     });
     return new NextResponse(pdf as unknown as BodyInit, {
       headers: {

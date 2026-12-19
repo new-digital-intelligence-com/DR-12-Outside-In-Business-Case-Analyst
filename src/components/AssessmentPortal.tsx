@@ -14,6 +14,7 @@ import PortalLogin from "./PortalLogin";
 import AssessmentWizard from "./AssessmentWizard";
 import AccountManagement from "./AccountManagement";
 import AssessmentEditor from "./AssessmentEditor";
+import ModelManagement from "./models/ModelManagement";
 export default function AssessmentPortal() {
   const { session, loading } = useAuth();
   const [share, setShare] = useState<string | null>(null);
@@ -117,8 +118,11 @@ function Workspace({
             setAssessment(d.assessment);
             setView("assessment");
           }
-        } else if (next === "accounts" && user.role === "analyst") {
-          if (active) setView("accounts");
+        } else if (
+          next === "models" ||
+          ((next === "accounts" || next === "new") && user.role === "analyst")
+        ) {
+          if (active) setView(next);
         } else {
           const d = await portalFetch<{ assessments: AssessmentSummary[] }>(
             "/api/assessments",
@@ -156,16 +160,7 @@ function Workspace({
   }
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-7">
-      <nav className="mb-7 flex flex-wrap gap-4 text-sm">
-        <a href="/" className="font-medium text-blue-700">
-          Assessments
-        </a>
-        {user.role === "analyst" && (
-          <a href="/?view=accounts" className="text-slate-600">
-            Accounts &amp; roles
-          </a>
-        )}
-      </nav>
+      {view === "models" && <ModelManagement />}
       {error && (
         <p
           role="alert"
@@ -188,7 +183,7 @@ function Workspace({
           user={user}
         />
       )}
-      {view === "list" && (
+      {view === "list" && !busy && (
         <>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -207,9 +202,9 @@ function Workspace({
               </p>
             </div>
             {user.role === "analyst" && (
-              <button className="portal-primary" onClick={() => setView("new")}>
+              <a className="portal-primary" href="/?view=new">
                 + New assessment
-              </button>
+              </a>
             )}
           </div>
           {!busy && items.length === 0 && (

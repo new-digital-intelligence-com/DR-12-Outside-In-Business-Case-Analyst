@@ -3,6 +3,7 @@ import type { Browser } from 'puppeteer-core';
 import { onCloudflareWorkers } from './runtime';
 import type { AssessmentResult, CompanyInput } from './types';
 import type { SoftwareParameters } from './software';
+import type { ModelSnapshot } from './models/definition';
 
 /*
  * The PDF is a print of /print/<token>: the report is stashed under a one-time token, a headless
@@ -11,7 +12,7 @@ import type { SoftwareParameters } from './software';
  * - Node.js (Railway, local dev): this process's memory holds the stash and a local Chromium prints.
  */
 
-type StashedReport = { input: CompanyInput; result: AssessmentResult; logo?: string | null; software?: SoftwareParameters };
+type StashedReport = { input: CompanyInput; result: AssessmentResult; logo?: string | null; software?: SoftwareParameters; customModel?: ModelSnapshot };
 
 const STASH_TTL_SECONDS = 120;
 
@@ -21,15 +22,17 @@ export async function generateReportPdf({
   result,
   logo,
   software,
+  customModel,
 }: {
   origin: string;
   input: CompanyInput;
   result: AssessmentResult;
   logo?: string | null;
   software?: SoftwareParameters;
+  customModel?: ModelSnapshot;
 }): Promise<Uint8Array> {
   const token = crypto.randomUUID();
-  const report = JSON.stringify({ input, result, logo, software });
+  const report = JSON.stringify({ input, result, logo, software, customModel });
   return onCloudflareWorkers()
     ? printOnCloudflare(origin, token, report)
     : printWithChromium(origin, token, report);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSharedAssessment, validateData } from "@/lib/portal/assessments";
 import { apiError, currentUser, PortalError, rateLimit, readJson, sameOrigin } from "@/lib/portal/security";
 import { generateReportExcel } from "@/lib/excel";
+import { verifySnapshot } from "@/lib/models/store";
 import { attachmentDisposition, reportFilename } from "@/lib/reportFile";
 
 export const runtime = "nodejs";
@@ -15,6 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     const original = body.original === true;
     const data = original ? assessment.baseline : body.data ? validateData(body.data) : assessment.data;
     if (!data) throw new PortalError(404, "No original report is available.");
+    if (!original) verifySnapshot(data.customModel, assessment.data.customModel, currentUser(request));
     const { getAiEmployeeLinks } = await import("@/lib/aiEmployees");
     const xlsx = await generateReportExcel({
       data, original, logo: assessment.logo, version: assessment.version,

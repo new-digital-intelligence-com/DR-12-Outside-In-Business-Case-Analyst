@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/AuthProvider';
 import AssistantMarkdown from './AssistantMarkdown';
 import {
@@ -169,6 +169,7 @@ export function AssistantToggle() {
 }
 
 export default function AssistantSidebar() {
+  const modelManagement = useSearchParams().get('view') === 'models';
   const { session } = useAuth();
   const chatKey = `${CHAT_KEY}:${session?.id || 'none'}`;
   const pathname = usePathname();
@@ -368,7 +369,7 @@ export default function AssistantSidebar() {
         />
       )}
 
-      {!drawerOpen && (
+      {!drawerOpen && !modelManagement && (
         <button
           type="button"
           onClick={() => setAssistantOpen(true)}

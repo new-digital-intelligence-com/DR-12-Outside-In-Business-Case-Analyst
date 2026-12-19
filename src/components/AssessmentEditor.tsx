@@ -17,6 +17,8 @@ import FteMappingStep from "./FteMappingStep";
 import ReportContent from "./ReportContent";
 import SoftwareBusinessCase from "./SoftwareBusinessCase";
 import ClientSignIn from "./ClientSignIn";
+import AssessmentModel from "./models/AssessmentModel";
+import { modelError } from "@/lib/models/definition";
 
 export default function AssessmentEditor({
   initial,
@@ -36,7 +38,7 @@ export default function AssessmentEditor({
     ...(initialDraft || initial.data),
     software: (initialDraft || initial.data).software || DEFAULT_SOFTWARE,
   });
-  const [tab, setTab] = useState<"report" | "inputs" | "mapping" | "software">(
+  const [tab, setTab] = useState<"report" | "inputs" | "mapping" | "software" | "model">(
     "report",
   );
   const [original, setOriginal] = useState(false);
@@ -61,6 +63,7 @@ export default function AssessmentEditor({
     logo !== saved.logo ||
     status !== saved.status;
   const shown = original && saved.baseline ? saved.baseline : data;
+  const invalidModel = !!data.customModel && !!modelError(data.customModel.definition);
   const result = useMemo(
     () => computeAssessment(shown.input, shown.assumptions, shown.parameters),
     [shown],
@@ -113,7 +116,8 @@ export default function AssessmentEditor({
     return () => publishAssessment(null);
   }, [shown, tab]);
   async function save(publish = false): Promise<SavedAssessment | undefined> {
-    if (shareToken) {
+    if (invalidModel) return;
+    if (shareToken && !user) {
       try {
         localStorage.setItem(
           `oia-client-draft:${shareToken}`,
@@ -275,7 +279,7 @@ export default function AssessmentEditor({
           {analyst && (!clientUrl || saved.status === "draft") && (
             <button
               className="portal-secondary"
-              disabled={busy || mappingDirty || (saved.status === "shared" && dirty)}
+              disabled={busy || mappingDirty || invalidModel || (saved.status === "shared" && dirty)}
               onClick={() => void clientLink()}
               title={saved.status === "draft" ? "Save and share this assessment with anyone who has the link" : "Get the external client assessment link"}
             >
@@ -284,7 +288,7 @@ export default function AssessmentEditor({
           )}
           <button
             className="portal-secondary"
-            disabled={busy || (!shareToken && dirty) || mappingDirty}
+            disabled={busy || (!shareToken && dirty) || mappingDirty || invalidModel}
             onClick={() => void download("pdf")}
           >
             {busy
@@ -295,7 +299,7 @@ export default function AssessmentEditor({
           </button>
           <button
             className="portal-secondary"
-            disabled={busy || (!shareToken && dirty) || mappingDirty}
+            disabled={busy || (!shareToken && dirty) || mappingDirty || invalidModel}
             onClick={() => void download("xlsx")}
           >
             {original ? "Download original Excel" : "Download Excel"}
@@ -303,7 +307,7 @@ export default function AssessmentEditor({
           <button
             className="portal-primary"
             disabled={
-              busy || (!shareToken && !dirty) || mappingDirty || original
+              busy || (!shareToken && !dirty) || mappingDirty || original || invalidModel
             }
             onClick={() => void save()}
           >
@@ -453,8 +457,9 @@ export default function AssessmentEditor({
               ["inputs", "Company inputs"],
               ["mapping", "Process assumptions"],
               ["software", "Software assumptions"],
+              ["model", "Custom model"],
             ] as const
-          ).map(([key, label]) => (
+          ).map(([key, label]) => key === "model" && !user && !data.customModel ? null : (
             <button
               key={key}
               disabled={mappingDirty && key !== tab}
@@ -481,7 +486,9 @@ export default function AssessmentEditor({
       </div>
       {(dirty || mappingDirty) && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-          {mappingDirty
+          {invalidModel
+            ? "Check the values in Custom model before saving or exporting."
+            : mappingDirty
             ? "Apply the process assumptions below before switching sections or saving."
             : shareToken
               ? "Your changes are shown in the report. Save settings to keep them in your account."
@@ -500,6 +507,10 @@ export default function AssessmentEditor({
         <p role="status" className="text-sm text-emerald-700">
           {message}
         </p>
+      )}
+      {tab === "model" && (
+        <AssessmentModel model={data.customModel} authenticated={!!user} analyst={analyst}
+          onChange={(customModel) => setData({ ...data, customModel })} />
       )}
       {tab === "inputs" && (
         <CompanyInputEditor
@@ -545,6 +556,7 @@ export default function AssessmentEditor({
             aiEmployees={aiEmployees}
             logo={logo}
             software={shown.software}
+            customModel={shown.customModel}
           />
         </>
       )}

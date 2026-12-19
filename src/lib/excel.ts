@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import sharp from "sharp";
 import { computeAssessment } from "./calc";
+import { evaluateModel } from "./models/definition";
 import { computeSoftware, DEFAULT_SOFTWARE, SOFTWARE_SOURCES } from "./software";
 import type { AssessmentData } from "./portal/types";
 import type { AiEmployeeLinks } from "./types";
@@ -293,6 +294,16 @@ export async function generateReportExcel(options: ExcelReportOptions): Promise<
   summary.row(["36-month net benefit", ref("Software case", `C${softwareCells.net36}`, software.threeYearNet), "Includes rollout, contract exit delay and delivery investment"]);
   const payback = summary.row(["Software payback (month)", software.paybackMonth === null ? "Not reached within 120 months" : ref("Software case", `C${softwareCells.payback}`, software.paybackMonth), "Measured from the start of implementation"]);
   summary.ws.getCell(payback, 3).numFmt = INTEGER;
+  if (data.customModel) {
+    const { definition, revision } = data.customModel;
+    const custom = sheet("Custom model", [
+      text("Type", 16), text("Label", 32), text("Key", 23), number("Value", "#,##0.######"), text("Unit", 15), text("Formula", 48),
+    ], definition.name + " · v" + revision + " · Separate from process and software totals");
+    custom.row(["Scope", definition.description]);
+    for (const p of definition.parameters) custom.row(["Parameter", p.label, p.key, p.value, p.unit]);
+    for (const o of evaluateModel(definition)) custom.row(["Result", o.label, o.key, o.value, o.unit, o.formula], true);
+    custom.finish();
+  }
   totalRow(summary, ["Workbook contents", null, "Use the sheet links below to review detail"]);
   workbook.worksheets.filter(ws => ws.name !== "Summary").forEach(ws => summary.row([{ text: ws.name, hyperlink: `#'${ws.name}'!B2` }, null, ws.getCell("B5").text]));
   summary.finish(false);
