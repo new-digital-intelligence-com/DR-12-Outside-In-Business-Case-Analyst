@@ -1,5 +1,5 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages -- Workspace changes reset private data. */
+
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/AuthProvider";
 import { portalFetch } from "@/lib/portal/client";
@@ -177,10 +177,12 @@ export function ToolEditor({ d, run }: { d: Dashboard; run: Run }) {
   useUnsaved(dirty && !!session);
   useEffect(() => {
     if (!session) return;
-    void portalFetch<{ models: ModelSnapshot[] }>("/api/models?approved")
+    void portalFetch<{ models: ModelSnapshot[] }>(
+      "/api/models?approved&workspace=" + encodeURIComponent(ws.id),
+    )
       .then((r) => setModels(r.models))
       .catch((e) => setError(e.message));
-  }, [session]);
+  }, [session, ws.id]);
   function stage(value: Tool, name: string) {
     if (dirty && !confirm("Replace your unsaved changes in this preview?"))
       return;
@@ -214,7 +216,7 @@ export function ToolEditor({ d, run }: { d: Dashboard; run: Run }) {
               ? " or the original NSC HTML or standard case JSON file"
               : ""}
             . Files are checked before preview. For spreadsheets, first upload
-            and approve a model in your personal library.
+            and approve a model in this workspace’s model library.
           </p>
           <label className="portal-label">
             Upload and check
@@ -243,7 +245,7 @@ export function ToolEditor({ d, run }: { d: Dashboard; run: Run }) {
           </label>
           {models.length > 0 && (
             <label className="portal-label mt-3">
-              Approved model from your library
+              Approved model for {ws.name}
               <select
                 className="portal-input"
                 value=""
@@ -267,7 +269,7 @@ export function ToolEditor({ d, run }: { d: Dashboard; run: Run }) {
           )}
           <a
             className="portal-secondary mt-3"
-            href="/?view=models&start=upload"
+            href={route(ws.id, "models", "&start=upload")}
           >
             Open model upload
           </a>

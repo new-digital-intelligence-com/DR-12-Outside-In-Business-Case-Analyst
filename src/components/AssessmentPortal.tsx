@@ -12,28 +12,35 @@ import { DEFAULT_SOFTWARE } from "@/lib/software";
 import { portalFetch } from "@/lib/portal/client";
 import { useSearchParams } from "next/navigation";
 import TenantWorkspace from "./tenancy/Workspace";
+import ChooseWorkspace from "./tenancy/ChooseWorkspace";
+import GlobalAdmin from "./tenancy/GlobalAdmin";
 import { navigation } from "./tenancy/routing";
 import PortalLogin from "./PortalLogin";
 import AssessmentWizard from "./AssessmentWizard";
-import AccountManagement, { ModelDownload } from "./AccountManagement";
+import { ModelDownload } from "./AccountManagement";
 import AssessmentEditor from "./AssessmentEditor";
 import ModelManagement from "./models/ModelManagement";
 export default function AssessmentPortal() {
   const { session, loading } = useAuth();
   const params = useSearchParams();
-  const { view } = navigation(session, params);
-  const [share, setShare] = useState<string | null>(null);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Read the link after hydration.
-    setShare(new URLSearchParams(window.location.search).get("share"));
-  }, []);
+  const { view, space } = navigation(session, params);
+  const share = params.get("share");
   if (loading)
     return (
       <p className="p-10 text-sm text-slate-500">Loading your workspace…</p>
     );
+  if (view === "choose") return <ChooseWorkspace />;
+  if (
+    session?.access?.ndiAdmin &&
+    ["global", "global-roles", "accounts"].includes(view)
+  )
+    return <GlobalAdmin key={session.id + view} view={view} user={session} />;
   if (share) return <SharedWorkspace token={share} user={session} />;
   if (
-    ["cases", "partners", "create", "roles", "clients", "tool"].includes(view)
+    ["cases", "unavailable", "create", "roles", "clients", "tool"].includes(
+      view,
+    ) ||
+    (space && view === "models")
   )
     return (
       <TenantWorkspace
@@ -140,7 +147,6 @@ function Workspace({
           }
         } else if (
           next === "models" ||
-          (next === "accounts" && user.access?.ndiAdmin) ||
           (next === "new" && user.role === "analyst")
         ) {
           if (active) setView(next);
@@ -195,7 +201,6 @@ function Workspace({
           Working…
         </p>
       )}
-      {view === "accounts" && <AccountManagement currentUser={user} />}
       {view === "new" && <AssessmentWizard onComplete={create} saving={busy} />}
       {view === "assessment" && assessment && (
         <AssessmentEditor
@@ -209,7 +214,7 @@ function Workspace({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold tracking-widest text-blue-700">
-                TRANSFORMATION WORKSPACE
+                NDI TRANSFORMATION
               </p>
               <h1 className="mt-2 text-3xl font-semibold">
                 {user.role === "analyst"
@@ -223,7 +228,14 @@ function Workspace({
               </p>
             </div>
             {user.role === "analyst" && (
-              <a className="portal-primary" href="/?view=new">
+              <a
+                className="portal-primary"
+                href={
+                  user.access?.ndiAdmin
+                    ? "/?view=new&workspace=ndi"
+                    : "/?view=new"
+                }
+              >
                 + New assessment
               </a>
             )}

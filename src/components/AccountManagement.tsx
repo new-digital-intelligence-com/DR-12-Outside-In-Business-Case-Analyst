@@ -104,15 +104,14 @@ export default function AccountManagement({
       <div>
         <h1 className="text-2xl font-semibold">Accounts</h1>
         <p className="mt-2 text-sm text-slate-500">
-          Use Settings → Roles in the selected workspace for NDI Admin, NDI
-          Client Admin and Client User assignments. The account settings here
+          Assign NDI Admins in Global roles. Use Workspace administration
+          for NDI Client Admins and Client Users. The account settings here
           apply across the service. Analyst access covers the original AI
           assessments. Clients register when they save settings using Google,
           Microsoft or an emailed sign-in link. You can also create a client
           account here in advance.
         </p>
       </div>
-      {currentUser.role === "analyst" && <ModelDownload />}
       <form
         className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2"
         onSubmit={async (e) => {

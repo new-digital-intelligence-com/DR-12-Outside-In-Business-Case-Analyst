@@ -2,6 +2,16 @@ import { database } from "../portal/db";
 import type { PortalUser } from "../portal/types";
 import type { Access } from "./types";
 
+// The original AI editor supports unassigned legacy client accounts and
+// people explicitly assigned to a direct NDI client. Use for both listing
+// and validating a new assignment, with the users table aliased as u.
+export const ndiClientCondition = `u.role='client' AND (
+  NOT EXISTS(SELECT 1 FROM workspace_roles r WHERE r.email=u.email)
+  OR EXISTS(SELECT 1 FROM workspace_roles r JOIN organisations c
+    ON c.id=r.client AND c.workspace=r.workspace
+    WHERE r.email=u.email AND r.workspace='ndi' AND r.role='client-user' AND c.active=1)
+)`;
+
 export function ownerEmail() {
   return process.env.NDI_ADMIN_EMAIL?.trim().toLowerCase() || "";
 }

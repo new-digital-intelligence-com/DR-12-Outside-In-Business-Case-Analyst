@@ -9,9 +9,9 @@ export default function PortalLogin() {
         Sign in to your workspace
       </h1>
       <p className="mt-4 text-sm leading-6 text-slate-600">
-        Clients can open their assessment link, review the business case and
-        change inputs without signing in. Sign in when you want to save your
-        settings.
+        Sign in with the address assigned by your administrator. NDI Admins
+        choose a workspace first. Client Users can review assessments shared
+        with their organisation.
       </p>
       <section className="mt-7 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="font-semibold">NDI team</h2>

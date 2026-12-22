@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { database, transaction } from "../portal/db";
 import type { PortalUser } from "../portal/types";
-import { PortalError } from "../portal/security";
+import { access, audit } from "../tenancy/access";
+import { PortalError, requireUser } from "../portal/security";
 import {
   definitionSchema,
   modelError,
@@ -15,7 +16,34 @@ import {
   type Review,
 } from "./definition";
 
+type ModelUser = PortalUser & { modelWorkspace?: string };
+export function modelUser(request: Request): ModelUser {
+  const user = requireUser(request);
+  const workspace = new URL(request.url).searchParams.get("workspace");
+  if (workspace === null) return user;
+  if (
+    !access(user).workspaces.some(
+      (w) => w.id === workspace && w.active && w.manage,
+    )
+  )
+    throw new PortalError(
+      403,
+      "Model management requires access to this workspace.",
+    );
+  return { ...user, modelWorkspace: workspace };
+}
+// A legacy model may only be opened by its owner in the original NDI
+// context. Creating a workspace model never adds it to a personal library.
+const scope = "(workspace=? OR (workspace IS NULL AND owner_id=? AND ?))";
+function bindings(user: ModelUser) {
+  return [
+    user.modelWorkspace ?? null,
+    user.id,
+    Number(!user.modelWorkspace || user.modelWorkspace === "ndi"),
+  ];
+}
 type Row = {
+  workspace: string | null;
   id: string;
   version: number;
   updated_at: string;
@@ -26,6 +54,7 @@ type Row = {
 function fromRow(row: Row): ManagedModel {
   return {
     id: row.id,
+    workspace: row.workspace,
     version: row.version,
     updatedAt: row.updated_at,
     source: row.source,
@@ -33,22 +62,22 @@ function fromRow(row: Row): ManagedModel {
     draft: row.draft ? JSON.parse(row.draft) : null,
   };
 }
-export function listModels(user: PortalUser) {
+export function listModels(user: ModelUser) {
   const rows = database()
     .prepare(
-      "SELECT * FROM business_models WHERE owner_id=? ORDER BY updated_at DESC",
+      `SELECT * FROM business_models WHERE ${scope} ORDER BY updated_at DESC`,
     )
-    .all(user.id) as Row[];
+    .all(...bindings(user)) as Row[];
   return rows.map(fromRow);
 }
-export function getModel(user: PortalUser, id: string) {
+export function getModel(user: ModelUser, id: string) {
   const row = database()
-    .prepare("SELECT * FROM business_models WHERE owner_id=? AND id=?")
-    .get(user.id, id) as Row | undefined;
+    .prepare(`SELECT * FROM business_models WHERE ${scope} AND id=?`)
+    .get(...bindings(user), id) as Row | undefined;
   if (!row) throw new PortalError(404, "Model not found.");
   return fromRow(row);
 }
-function checked(user: PortalUser, id: string, version: number) {
+function checked(user: ModelUser, id: string, version: number) {
   const item = getModel(user, id);
   if (item.version !== version)
     throw new PortalError(
@@ -65,21 +94,31 @@ function valid(definition: Definition) {
 function draftFrom(review: Review): Draft {
   return { ...review, answers: review.questions.map(() => ""), feedback: "" };
 }
-export function createDraft(user: PortalUser, source: string, review: Review) {
+export function createDraft(user: ModelUser, source: string, review: Review) {
   valid(review.definition);
   const id = randomUUID();
-  database()
-    .prepare(
-      "INSERT INTO business_models(id,owner_id,version,updated_at,source,draft) VALUES(?,?,1,?,?,?)",
-    )
-    .run(
-      id,
-      user.id,
-      new Date().toISOString(),
-      source,
-      JSON.stringify(draftFrom(review)),
-    );
-  return getModel(user, id);
+  return transaction(() => {
+    database()
+      .prepare(
+        "INSERT INTO business_models(id,owner_id,workspace,version,updated_at,source,draft) VALUES(?,?,?,1,?,?,?)",
+      )
+      .run(
+        id,
+        user.id,
+        user.modelWorkspace ?? null,
+        new Date().toISOString(),
+        source,
+        JSON.stringify(draftFrom(review)),
+      );
+    if (user.modelWorkspace)
+      audit(
+        user.modelWorkspace,
+        user,
+        "Created model draft",
+        review.definition.name,
+      );
+    return getModel(user, id);
+  });
 }
 const base = z.object({ id: z.uuid(), version: z.number().int().positive() });
 const edit = base.extend({
@@ -99,7 +138,7 @@ export const changeSchema = z.discriminatedUnion("action", [
 ]);
 export const reviseSchema = edit.extend({ action: z.literal("revise") });
 type Edit = z.infer<typeof edit>;
-export function editedDraft(user: PortalUser, edit: Edit) {
+export function editedDraft(user: ModelUser, edit: Edit) {
   const { draft } = checked(user, edit.id, edit.version);
   if (!draft)
     throw new PortalError(
@@ -116,24 +155,31 @@ export function editedDraft(user: PortalUser, edit: Edit) {
     feedback: edit.feedback,
   };
 }
-function update(user: PortalUser, item: ManagedModel) {
+function update(user: ModelUser, item: ManagedModel) {
   const json = (v: unknown) => (v ? JSON.stringify(v) : null);
   database()
     .prepare(
-      "UPDATE business_models SET version=version+1,updated_at=?,active=?,draft=? WHERE id=? AND owner_id=? AND version=?",
+      `UPDATE business_models SET version=version+1,updated_at=?,active=?,draft=? WHERE id=? AND ${scope} AND version=?`,
     )
     .run(
       new Date().toISOString(),
       json(item.active),
       json(item.draft),
       item.id,
-      user.id,
+      ...bindings(user),
       item.version,
+    );
+  if (item.workspace)
+    audit(
+      item.workspace,
+      user,
+      "Updated model",
+      (item.draft || item.active)!.definition.name,
     );
   return getModel(user, item.id);
 }
 // Never keep a SQLite write transaction open while waiting for the AI.
-export function replaceDraft(user: PortalUser, edit: Edit, review: Review) {
+export function replaceDraft(user: ModelUser, edit: Edit, review: Review) {
   return transaction(() => {
     const item = checked(user, edit.id, edit.version);
     if (!item.draft)
@@ -144,7 +190,7 @@ export function replaceDraft(user: PortalUser, edit: Edit, review: Review) {
   });
 }
 export function changeModel(
-  user: PortalUser,
+  user: ModelUser,
   change: z.infer<typeof changeSchema>,
 ) {
   return transaction(() => {
@@ -210,6 +256,18 @@ export function verifySnapshot(
       ),
     ) === JSON.stringify(model.definition);
   if (matches(previous)) return;
-  if (user && matches(getModel(user, model.id).active)) return;
+  if (user) {
+    // The original AI assessment editor belongs to NDI.
+    const ndi = access(user).workspaces.some(
+      (w) => w.id === "ndi" && w.active && w.manage,
+    );
+    if (
+      matches(
+        getModel({ ...user, modelWorkspace: ndi ? "ndi" : undefined }, model.id)
+          .active,
+      )
+    )
+      return;
+  }
   throw new PortalError(400, "Select an approved model from your library.");
 }

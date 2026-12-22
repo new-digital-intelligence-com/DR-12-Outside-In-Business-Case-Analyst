@@ -1,4 +1,9 @@
-import { admin, audit, ownerEmail } from "@/lib/tenancy/access";
+import {
+  admin,
+  audit,
+  ownerEmail,
+  ndiClientCondition,
+} from "@/lib/tenancy/access";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { database, transaction } from "@/lib/portal/db";
@@ -17,11 +22,17 @@ import {
 export async function GET(request: Request) {
   try {
     const actor = requireUser(request, true);
+    const workspace = new URL(request.url).searchParams.get("workspace");
+    if (workspace !== null && workspace !== "ndi")
+      throw new PortalError(
+        403,
+        "Use Workspace administration to assign client users.",
+      );
     const users = database()
       .prepare(
-        admin(actor)
+        admin(actor) && workspace === null
           ? "SELECT * FROM users ORDER BY name"
-          : "SELECT * FROM users u WHERE role='client' AND NOT EXISTS(SELECT 1 FROM workspace_roles r WHERE r.email=u.email AND r.workspace!='ndi') ORDER BY name",
+          : `SELECT * FROM users u WHERE ${ndiClientCondition} ORDER BY name`,
       )
       .all()
       .map((row: unknown) =>
@@ -68,7 +79,12 @@ export async function POST(request: Request) {
     database()
       .prepare("INSERT INTO users(id,email,name,role) VALUES(?,?,?,?)")
       .run(id, email, name, role);
-    audit("ndi", actor, "Created " + role, email);
+    audit(
+      "ndi",
+      actor,
+      role === "client" ? "Created client account" : "Created analyst",
+      email,
+    );
     return NextResponse.json({
       user: publicUser(userById(id)!),
     });

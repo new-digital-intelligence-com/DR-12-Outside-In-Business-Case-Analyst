@@ -1,4 +1,5 @@
 "use client";
+import { selectWorkspace } from "@/components/tenancy/routing";
 import {
   createContext,
   useCallback,
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .then((r) => r.json())
         .then((data) => {
           if (active) {
+            if (!data.user) selectWorkspace(null, "");
             setSession(data.user || null);
             setGoogleClientId(data.googleClientId || null);
             setMicrosoftClientId(data.microsoftClientId || null);
@@ -58,12 +60,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Sign-in failed.");
+    selectWorkspace(null, "");
     setSession(data.user);
   }, []);
   // Reload after logout so protected component state cannot survive client navigation.
   const signOut = useCallback(async () => {
     const res = await fetch("/api/auth", { method: "DELETE" });
     if (!res.ok) throw new Error("Sign-out failed. Please try again.");
+    selectWorkspace(null, "");
     setSession(null);
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Clear all protected component state on logout.
     window.location.assign("/");

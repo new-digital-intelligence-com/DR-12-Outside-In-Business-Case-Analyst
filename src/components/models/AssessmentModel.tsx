@@ -1,6 +1,7 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages -- Full navigation respects unsaved assessment changes. */
+
 import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/AuthProvider";
 import { portalFetch } from "@/lib/portal/client";
 import type { ModelSnapshot } from "@/lib/models/definition";
 import { OutputPreview, ParameterValues } from "./ModelFields";
@@ -16,13 +17,19 @@ export default function AssessmentModel({
   analyst: boolean;
   onChange: (model?: ModelSnapshot) => void;
 }) {
+  const { session } = useAuth();
+  const ndi = session?.access?.workspaces.some(
+    (w) => w.id === "ndi" && w.manage && w.active,
+  );
   const [models, setModels] = useState<ModelSnapshot[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState("");
   useEffect(() => {
     if (!authenticated) return;
     let active = true;
-    portalFetch<{ models: ModelSnapshot[] }>("/api/models?approved")
+    portalFetch<{ models: ModelSnapshot[] }>(
+      "/api/models?approved" + (ndi ? "&workspace=ndi" : ""),
+    )
       .then((d) => {
         if (active) setModels(d.models);
       })
@@ -32,7 +39,7 @@ export default function AssessmentModel({
     return () => {
       active = false;
     };
-  }, [authenticated]);
+  }, [authenticated, ndi]);
   const next = models.find((m) => m.id === selected);
   return (
     <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
@@ -92,7 +99,7 @@ export default function AssessmentModel({
             )}
           </div>
           <a
-            href="/?view=models"
+            href={ndi ? "/?view=models&workspace=ndi" : "/?view=models"}
             className="text-sm font-medium text-blue-700 underline"
           >
             Model management

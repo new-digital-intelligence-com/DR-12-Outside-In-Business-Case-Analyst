@@ -9,14 +9,15 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { navigation } from "./tenancy/routing";
 export default function AppHeader() {
   const home = usePathname() === "/";
-  const { session, signOut } = useAuth();
-  const { space } = navigation(session, useSearchParams());
+  const { session, loading, signOut } = useAuth();
+  const { space, standalone } = navigation(session, useSearchParams());
+  const withNav = home && !loading && !standalone;
   const [error, setError] = useState("");
   return (
     <header className="print-hide border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-3">
-          {home && <MobileNav analyst={session?.role === "analyst"} />}
+          {withNav && <MobileNav analyst={session?.role === "analyst"} />}
           <a href="/" className="flex items-center gap-3">
             {
               // eslint-disable-next-line @next/next/no-img-element -- Local brand asset with known dimensions.
@@ -25,14 +26,21 @@ export default function AppHeader() {
                 alt="New Digital Intelligence"
                 width={1111}
                 height={620}
-                className={"h-12 w-auto " + (home ? "min-[1120px]:hidden" : "")}
+                className={
+                  "h-12 w-auto " + (withNav ? "min-[1120px]:hidden" : "")
+                }
               />
             }
-            {session && home && (
+            {session && withNav && (
               <span className="hidden h-12 min-[1120px]:block" />
             )}
             <span className="text-sm font-semibold text-slate-800">
-              Business Case
+              Business Case{" "}
+              {withNav && session && space && (
+                <span className="ml-1 text-slate-600 [overflow-wrap:anywhere]">
+                  · {space.name}
+                </span>
+              )}
             </span>
           </a>
         </div>

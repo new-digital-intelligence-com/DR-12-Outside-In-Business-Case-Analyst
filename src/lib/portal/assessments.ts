@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { FUNCTIONS } from "@/data/model";
 import { snapshotSchema } from "../models/definition";
+import { ndiClientCondition } from "../tenancy/access";
 import { verifySnapshot } from "../models/store";
 import { database, transaction } from "./db";
 import { PortalError, userById } from "./security";
@@ -240,7 +241,9 @@ export function saveAssessment(
       clientId !== null &&
       (typeof clientId !== "string" ||
         !userById(clientId)?.active ||
-        userById(clientId)?.role !== "client")
+        userById(clientId)?.role !== "client" ||
+        (previous?.clientId !== clientId &&
+          !database().prepare(`SELECT 1 FROM users u WHERE u.id=? AND ${ndiClientCondition}`).get(clientId)))
     )
       throw new PortalError(400, "Select an active client account.");
     const status =

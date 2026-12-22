@@ -6,6 +6,9 @@ import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 const icons = {
+  settings:
+    "M4 6h7 M15 6h5 M4 12h3 M11 12h9 M4 18h10 M18 18h2 M11 4v4h4V4z M7 10v4h4v-4z M14 16v4h4v-4z",
+  switch: "M3 8h18l-5-5 M21 16H3l5 5",
   list: "M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h4",
   add: "M12 5v14 M5 12h14",
   models: "m3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",
@@ -46,9 +49,10 @@ function Contents({
 }) {
   const params = useSearchParams();
   const { session } = useAuth();
-  const { space, active, view } = navigation(session, params);
-  const admin = !session || session.access?.ndiAdmin;
-  const start = params.get("start");
+  const { space, needsChoice, view } = navigation(session, params);
+  const admin = session?.access?.ndiAdmin;
+  const ndi = !space || (space.id === "ndi" && space.manage);
+  const ndiLink = (v: string) => (space ? route("ndi", v) : "/?view=" + v);
   function link(
     label: string,
     icon: keyof typeof icons,
@@ -110,23 +114,14 @@ function Contents({
       {space && (
         <div className="mt-5 space-y-1">
           {!compact && (
-            <label className={heading + " block"}>
-              Workspace
-              <select
-                className="portal-input !text-sm !font-semibold normal-case tracking-normal"
-                value={space.id}
-                onChange={(e) => {
-                  window.location.href = route(e.target.value);
-                }}
-              >
-                {active.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="px-3 pb-3">
+              <p className="tc-kicker">Workspace</p>
+              <p className="font-semibold text-[#002a6c] [overflow-wrap:anywhere]">
+                {space.name}
+              </p>
+            </div>
           )}
+          {needsChoice && link("Switch workspace", "switch", "/", false)}
           {link("Assessments", "list", route(space.id), view === "cases")}
           {space.manage && (
             <>
@@ -143,8 +138,14 @@ function Contents({
                 view === "clients",
               )}
               {link(
-                "Business case tool",
+                "Models",
                 "models",
+                route(space.id, "models"),
+                view === "models",
+              )}
+              {link(
+                "Business case tool",
+                "settings",
                 route(space.id, "tool"),
                 view === "tool",
               )}
@@ -152,65 +153,39 @@ function Contents({
           )}
         </div>
       )}
-      <div className="mt-5 space-y-1 border-t border-slate-100 pt-4">
-        <p className={heading}>NDI transformation</p>
-        {link(
-          space ? "AI assessments" : "Assessments",
-          "list",
-          "/?view=legacy",
-          view === "legacy",
-        )}
-        {analyst &&
-          link("New AI assessment", "add", "/?view=new", view === "new")}
-        {link(
-          "Model management",
-          "models",
-          "/?view=models",
-          view === "models" && !start,
-        )}
-        {!compact && (
-          <div className="ml-5 space-y-1 border-l border-slate-200 pl-2">
-            {link(
-              "Create new model",
-              "add",
-              "/?view=models&start=create",
-              start === "create",
+      {ndi && (
+        <div className="mt-5 space-y-1 border-t border-slate-100 pt-4">
+          <p className={heading}>NDI transformation</p>
+          {link(
+            space ? "AI assessments" : "Assessments",
+            "list",
+            ndiLink("legacy"),
+            view === "legacy",
+          )}
+          {analyst &&
+            link("New AI assessment", "add", ndiLink("new"), view === "new")}
+          {!space &&
+            link(
+              "Model management",
+              "models",
+              ndiLink("models"),
+              view === "models",
             )}
-            {link(
-              "Upload model",
-              "upload",
-              "/?view=models&start=upload",
-              start === "upload",
-            )}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
       {(admin || space?.manage) && (
         <div className="mt-auto pt-6">
           <div className="border-t border-slate-200 pt-4">
-            <p className={heading}>Admin</p>
-            {admin &&
-              link(
-                "NDI clients",
-                "accounts",
-                route(session ? "ndi" : "sample", "partners"),
-                view === "partners",
-              )}
+            <p className={heading}>Administration</p>
             {space?.manage &&
               link(
-                "Settings → Roles",
-                "accounts",
+                "Workspace administration",
+                "settings",
                 route(space.id, "roles"),
                 view === "roles",
               )}
-            {session &&
-              admin &&
-              link(
-                "Accounts",
-                "accounts",
-                "/?view=accounts",
-                view === "accounts",
-              )}
+            {admin &&
+              link("Global administration", "accounts", "/?view=global", false)}
           </div>
         </div>
       )}

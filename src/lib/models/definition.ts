@@ -39,6 +39,7 @@ export const snapshotSchema = z.object({
 });
 export type ModelSnapshot = z.infer<typeof snapshotSchema>;
 export interface ManagedModel {
+  workspace: string | null;
   id: string;
   version: number;
   updatedAt: string;

@@ -174,9 +174,9 @@ export default function AssistantSidebar() {
   const modelManagement = params.get("view")==="models";
   const { session } = useAuth();
   const {space,view:page}=navigation(session,params);
-  const guide=!session||['create','cases','roles','tool','partners','clients'].includes(page);
-  const chatKey = `${CHAT_KEY}:${session?.id || 'none'}:${guide ? space?.id || 'help' : 'ndi'}`;
-  const topic=({create:'New assessment',cases:'Assessments',roles:'Roles',tool:'Business case tool',partners:'NDI clients',clients:'Clients'} as Record<string,string>)[page]||'Business Case';
+  const guide=!session||!['legacy','new','shared'].includes(page);
+  const chatKey = `${CHAT_KEY}:${session?.id || 'none'}:${space?.id || (guide ? page : 'ndi')}`;
+  const topic=({create:'New assessment',cases:'Assessments',roles:'Workspace administration',tool:'Business case tool',choose:'Choose a workspace',global:'Global administration','global-roles':'Global roles',accounts:'Accounts',models:'Models',clients:'Clients'} as Record<string,string>)[page]||'Business Case';
   const pathname = usePathname();
   const view = useStoreValue(currentView);
   const desktopOpen = useStoreValue((s) => s.desktopOpen);
@@ -280,11 +280,11 @@ export default function AssistantSidebar() {
     };
     if(guide){
       const answer=/role|access|user|admin/i.test(message)?
-      'In Admin → Settings → Roles, NDI Admins can assign an administrator to an NDI client. Administrators can assign a Client User to a specific end client. Ask your administrator if you need access.':
+      'Choose Global administration to manage workspaces, NDI Admins and accounts. Open Workspace administration from there or inside the workspace to assign local roles. Only NDI Admins can add workspace administrators.':
       /parameter|tool|import|upload|formula/i.test(message)?
-      'Choose Business case tool to review the defaults. Upload a checked JSON tool or import an approved model from your library. Approving changes affects new assessments only.':
+      'Open Models in your workspace to create or upload a model. Choose Business case tool to review defaults, upload a checked tool or import an approved model. Approving changes affects new assessments only.':
       /share|send|link/i.test(message)?
-      'Assign a Client User under Settings → Roles, save the assessment and choose Create client link. Copy it or preview the email and confirm delivery. Revoke link withdraws access.':
+      'Assign a Client User under Workspace administration, save the assessment and choose Create client link. Copy it or preview the email and confirm delivery. Revoke link withdraws access.':
       'Choose a workspace, open Clients and create an end client. Select New assessment, review the inputs and save a draft. Client Users can view shared assessments. This guide has no access to private data.';
       setMessages(prev=>[...prev,userMessage,{id:newId(),role:'assistant',content:answer}]);setInput('');setError('');return
     }

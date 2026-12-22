@@ -17,6 +17,7 @@ export function safeReturnTo(value: unknown): string {
     /^\/\?view=(?:cases|partners|roles|tool|clients|create)&workspace=(?:ndi|nsc-global|[a-f0-9-]{36})(?:&(?:case|client)=[a-f0-9-]{36})?$/.test(
       value,
     ) ||
+    /^\/\?view=models&workspace=(?:ndi|nsc-global|[a-f0-9-]{36})(?:&(?:start=(?:create|upload)|model=[a-f0-9-]{36}(?:&edit=1)?))?$/.test(value) ||
     /^\/\?caseLink=[\w-]{43}$/.test(value) ||
     /^\/\?share=[\w-]{43}$/.test(value) ||
     /^\/\?assessment=[a-f0-9-]{36}$/.test(value)

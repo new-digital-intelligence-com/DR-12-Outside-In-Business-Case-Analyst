@@ -2,11 +2,11 @@ import {
   apiError,
   PortalError,
   readJson,
-  requireUser,
   sameOrigin,
   rateLimit,
 } from "@/lib/portal/security";
 import {
+  modelUser,
   createDraft,
   editedDraft,
   replaceDraft,
@@ -21,9 +21,11 @@ import {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    const user = requireUser(request);
+    const user = modelUser(request);
     rateLimit("model-review:" + user.id, 12);
     const body = await readJson(request, 7_100_000);
+    if (modelUser(request).id !== user.id)
+      throw new PortalError(403, "Please sign in again.");
     const edit = body.action === "revise" ? reviseSchema.safeParse(body) : null;
     if (edit && !edit.success)
       throw new PortalError(400, "Check the model and your answers.");
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
       ? prepareRevision(editedDraft(user, edit.data))
       : prepareSource(body);
     const review = await reviewModel(source, request.signal);
-    if (requireUser(request).id !== user.id)
+    if (modelUser(request).id !== user.id)
       throw new PortalError(403, "Please sign in again.");
     const model = edit
       ? replaceDraft(user, edit.data, review)

@@ -66,8 +66,10 @@ export default function ModelIntake({
   create,
   busy,
   submit,
+  workspace,
 }: {
   create: boolean;
+  workspace?: string;
   busy: boolean;
   submit: (body: unknown) => Promise<void>;
 }) {
@@ -245,8 +247,12 @@ export default function ModelIntake({
         )}
         <p className="text-xs leading-5 text-slate-500">
           The AI provider receives the source for review. Only submit material
-          you can share. Your draft stays private until you choose to add an
-          approved copy to an assessment.
+          you can share.{" "}
+          {workspace
+            ? "Administrators of " +
+              workspace +
+              " can view and edit this draft."
+            : "Your draft stays private until you add an approved copy to an assessment."}
         </p>
         {error && (
           <p role="alert" className="text-sm text-red-700">

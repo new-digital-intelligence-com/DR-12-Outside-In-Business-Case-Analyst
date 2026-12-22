@@ -1,5 +1,5 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages -- Full navigation respects draft and parameter change warnings. */
+
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { portalFetch } from "@/lib/portal/client";
@@ -12,21 +12,54 @@ import { NavIcon } from "../WorkspaceNav";
 import { DefinitionEditor, LiveModel, useUnsaved } from "./ModelFields";
 import ModelIntake from "./ModelIntake";
 
-const home = "/?view=models";
-const url = (id: string, draft = false) =>
-  home + "&model=" + id + (draft ? "&edit=1" : "");
+import { route } from "../tenancy/routing";
+import { toolName, type Dashboard } from "@/lib/tenancy/types";
+
+function modelLinks(workspace?: string) {
+  const home = workspace ? route(workspace, "models") : "/?view=models";
+  const url = (id: string, draft = false) =>
+    home + "&model=" + id + (draft ? "&edit=1" : "");
+  const scope = workspace ? "?workspace=" + encodeURIComponent(workspace) : "";
+  return { home, url, scope };
+}
 type Change = (action: string, fields?: Record<string, unknown>) => void;
 
-function Library({ models }: { models: ManagedModel[] }) {
+function Library({
+  models,
+  dashboard,
+}: {
+  models: ManagedModel[];
+  dashboard?: Dashboard;
+}) {
+  const ws = dashboard?.workspace;
+  const { home, url } = modelLinks(ws?.id);
   return (
     <div className="space-y-7">
       <div>
-        <h1 className="text-3xl font-semibold">Model management</h1>
+        {ws && <div className="tc-kicker">{ws.name}</div>}
+        <h1 className="text-3xl font-semibold">
+          {ws ? "Models" : "Model management"}
+        </h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Build a business case, review the assumptions with AI and approve a
-          model for your assessments.
+          {ws
+            ? "Workspace administrators can create, review and approve models together. Choose a model in Business case tool to use it for new assessments."
+            : "Build a business case, review the assumptions with AI and approve a model for your assessments."}
         </p>
       </div>
+      {ws && dashboard?.tool && (
+        <a
+          className="tc-card flex flex-wrap items-center justify-between gap-4 !border-sky-200 !bg-sky-50"
+          href={route(ws.id, "tool")}
+        >
+          <div>
+            <div className="tc-kicker">
+              Active business case tool · v{dashboard.revision}
+            </div>
+            <h2>{toolName(dashboard.tool)}</h2>
+          </div>
+          <span className="portal-secondary">Configure tool →</span>
+        </a>
+      )}
       <div className="grid gap-4 @2xl:grid-cols-2">
         {(["create", "upload"] as const).map((method) => (
           <a
@@ -54,7 +87,9 @@ function Library({ models }: { models: ManagedModel[] }) {
         ))}
       </div>
       <section>
-        <h2 className="mb-3 text-lg font-semibold">Your models</h2>
+        <h2 className="mb-3 text-lg font-semibold">
+          {ws ? "Model library" : "Your models"}
+        </h2>
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
           {!models.length && (
             <p className="px-6 py-10 text-center text-sm text-slate-500">
@@ -70,6 +105,11 @@ function Library({ models }: { models: ManagedModel[] }) {
               >
                 <div className="min-w-0 flex-1 basis-56">
                   <div className="mb-2 flex flex-wrap gap-2 text-xs font-medium">
+                    {ws && !m.workspace && (
+                      <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-700">
+                        Private · Only you
+                      </span>
+                    )}
                     {m.active && (
                       <span className="rounded-md bg-emerald-50 px-2 py-1 text-emerald-800">
                         Approved · v{m.active.revision}
@@ -276,7 +316,13 @@ function ReviewEditor({
   );
 }
 
-export default function ModelManagement() {
+export default function ModelManagement({
+  dashboard,
+}: {
+  dashboard?: Dashboard;
+}) {
+  const ws = dashboard?.workspace;
+  const { home, url, scope } = modelLinks(ws?.id);
   const params = useSearchParams();
   const start = params.get("start");
   const id = params.get("model");
@@ -289,7 +335,7 @@ export default function ModelManagement() {
     item?.draft && (!item.active || params.has("edit")) ? item.draft : null;
   useEffect(() => {
     let active = true;
-    portalFetch<{ models: ManagedModel[] }>("/api/models")
+    portalFetch<{ models: ManagedModel[] }>("/api/models" + scope)
       .then((d) => {
         if (active) setModels(d.models);
       })
@@ -299,7 +345,7 @@ export default function ModelManagement() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scope]);
   async function request(
     body: unknown,
     review: boolean,
@@ -311,7 +357,7 @@ export default function ModelManagement() {
     setWorking(review ? "Reviewing model with AI…" : "Saving…");
     try {
       const { model } = await portalFetch<{ model: ManagedModel }>(
-        review ? "/api/models/review" : "/api/models",
+        (review ? "/api/models/review" : "/api/models") + scope,
         review ? "POST" : "PATCH",
         body,
       );
@@ -334,7 +380,9 @@ export default function ModelManagement() {
       action === "revise",
       ["revise", "save", "edit"].includes(action),
       action === "approve"
-        ? "Model approved. You can now use it in the Custom model tab of an assessment."
+        ? ws
+          ? "Model approved. Open Business case tool to import it and review the defaults."
+          : "Model approved. You can now use it in the Custom model tab of an assessment."
         : action === "parameters"
           ? "Parameters saved."
           : action === "revise"
@@ -351,7 +399,7 @@ export default function ModelManagement() {
           className="inline-block text-sm font-medium text-blue-700"
           href={home}
         >
-          ← Model management
+          ← {ws ? ws.name + " models" : "Model management"}
         </a>
       )}
       {(working || error || message) && (
@@ -373,6 +421,7 @@ export default function ModelManagement() {
         !error && <p>Loading models…</p>
       ) : start ? (
         <ModelIntake
+          workspace={ws?.name}
           create={start === "create"}
           busy={busy}
           submit={(body) =>
@@ -385,7 +434,7 @@ export default function ModelManagement() {
           }
         />
       ) : !id ? (
-        <Library models={models} />
+        <Library models={models} dashboard={dashboard} />
       ) : !item ? (
         <p role="alert">This model is unavailable.</p>
       ) : (
@@ -408,8 +457,11 @@ export default function ModelManagement() {
                   Open live model
                 </a>
               ) : (
-                <a href="/" className="portal-secondary">
-                  Go to assessments →
+                <a
+                  href={ws ? route(ws.id, "tool") : "/"}
+                  className="portal-secondary"
+                >
+                  {ws ? "Business case tool →" : "Go to assessments →"}
                 </a>
               ))}
           </div>

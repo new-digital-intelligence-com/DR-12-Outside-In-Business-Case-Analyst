@@ -70,7 +70,7 @@ export default function AssessmentEditor({
   );
   useEffect(() => {
     if (analyst)
-      void portalFetch<{ users: PortalUser[] }>("/api/users")
+      void portalFetch<{ users: PortalUser[] }>("/api/users?workspace=ndi")
         .then((d) =>
           setClients(d.users.filter((u) => u.role === "client" && u.active)),
         )
@@ -438,9 +438,9 @@ export default function AssessmentEditor({
                 Remove logo
               </button>
             )}
-            <a className="portal-secondary" href="/?view=accounts">
-              Manage client accounts
-            </a>
+            {user?.access?.ndiAdmin && <a className="portal-secondary" href="/?view=accounts">
+              Global administration · Accounts
+            </a>}
           </div>
           <p className="mt-3 text-xs text-slate-500">
             Save changes to apply access and branding. The first shared version

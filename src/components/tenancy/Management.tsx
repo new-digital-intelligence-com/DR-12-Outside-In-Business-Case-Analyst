@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { route } from "./routing";
+import { route, selectWorkspace } from "./routing";
 import { useAuth } from "@/lib/AuthProvider";
 import type {
   Customer,
@@ -54,20 +54,18 @@ export function Organisations({
   const [editing, setEditing] = useState("");
   const [rename, setRename] = useState("");
   const [active, setActive] = useState(true);
-  const type = spaces ? "NDI client" : "client";
-  const rows = (spaces || clients || []).filter(
-    (r) =>
-      (!spaces || r.id !== "ndi") &&
-      r.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  const type = spaces ? "workspace" : "client";
+  const rows = (spaces || clients || []).filter((r) =>
+    r.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   return (
     <>
       <Heading
-        title={spaces ? "NDI clients" : "Clients"}
-        label={spaces ? "NDI · Administration" : ws.name}
+        title={spaces ? "Workspaces" : "Clients"}
+        label={spaces ? "Global administration" : ws.name}
         detail={
           spaces
-            ? "Each NDI client has its own administrators, business case tool and clients."
+            ? "Create a workspace for each NDI client. Open Workspace administration to assign administrators and client users."
             : "Create an end client, assign users and prepare their assessments."
         }
       />
@@ -184,44 +182,49 @@ export function Organisations({
                 <h2>{row.name}</h2>
                 <p>
                   {row.active ? "Active" : "Suspended"} ·{" "}
-                  {spaces ? "NDI client" : "End client"}
+                  {spaces
+                    ? row.id === "ndi"
+                      ? "NDI"
+                      : "NDI client"
+                    : "End client"}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button
-                  className="portal-secondary"
-                  onClick={() => {
-                    setEditing(row.id);
-                    setRename(row.name);
-                    setActive(row.active);
-                  }}
-                >
-                  Manage
-                </button>
+                {(!spaces || row.id !== "ndi") && (
+                  <button
+                    className="portal-secondary"
+                    onClick={() => {
+                      setEditing(row.id);
+                      setRename(row.name);
+                      setActive(row.active);
+                    }}
+                  >
+                    {spaces ? "Edit workspace" : "Manage"}
+                  </button>
+                )}
                 {row.active && (
                   <>
                     <a
                       className="portal-secondary"
+                      onClick={() => {
+                        if (spaces) selectWorkspace(session, row.id);
+                      }}
                       href={route(
                         spaces ? row.id : ws.id,
                         "roles",
                         spaces ? "" : "&client=" + row.id,
                       )}
                     >
-                      {spaces ? "Assign admin" : "Assign users"}
+                      {spaces ? "Workspace administration" : "Assign users"}
                     </a>
                     {spaces ? (
-                      <>
-                        <a
-                          className="portal-secondary"
-                          href={route(row.id, "tool")}
-                        >
-                          Business case tool
-                        </a>
-                        <a className="portal-primary" href={route(row.id)}>
-                          Open workspace →
-                        </a>
-                      </>
+                      <a
+                        className="portal-primary"
+                        href={route(row.id)}
+                        onClick={() => selectWorkspace(session, row.id)}
+                      >
+                        Open workspace →
+                      </a>
                     ) : (
                       <a
                         className="portal-secondary"
@@ -249,8 +252,10 @@ export function Roles({
   d,
   run,
   initial,
+  global = false,
 }: {
-  d: Dashboard;
+  global?: boolean;
+  d: Pick<Dashboard, "workspace" | "members" | "audit" | "clients">;
   run: Run;
   initial: string;
 }) {
@@ -264,7 +269,7 @@ export function Roles({
   const [email, setEmail] = useState("");
   const role: Membership["role"] = client
     ? "client-user"
-    : ws.id === "ndi"
+    : global
       ? "ndi-admin"
       : "client-admin";
   const scope = (id: string) =>
@@ -278,10 +283,29 @@ export function Roles({
   return (
     <>
       <Heading
-        label={"Admin / Settings / " + ws.name}
-        title="Roles"
-        detail="Assign access to a verified email address. Users can sign in with Google or an emailed sign-in link. NDI staff must use their Workspace account."
+        label={global ? "Global administration" : ws.name}
+        title={global ? "Global roles" : "Workspace administration"}
+        detail={
+          global
+            ? "NDI Admins have access to every workspace. Choose an active NDI analyst who has signed in with Google."
+            : "Manage roles for " +
+              ws.name +
+              ". Client Users can view shared assessments for their assigned client."
+        }
       />
+      {!global && (
+        <nav aria-label="Workspace settings" className="flex flex-wrap gap-2">
+          <a className="portal-secondary" href={route(ws.id, "clients")}>
+            Manage clients
+          </a>
+          <a className="portal-secondary" href={route(ws.id, "models")}>
+            Manage models
+          </a>
+          <a className="portal-secondary" href={route(ws.id, "tool")}>
+            Configure tool
+          </a>
+        </nav>
+      )}
       {!ndi && !d.clients.some((c) => c.active) ? (
         <a className="portal-primary" href={route(ws.id, "clients")}>
           Create a client first
@@ -314,8 +338,7 @@ export function Roles({
               >
                 {ndi && (
                   <option value="">
-                    {ws.id === "ndi" ? "NDI Admin" : "NDI Client Admin"} ·{" "}
-                    {ws.name}
+                    {global ? "NDI Admin" : "NDI Client Admin"} · {ws.name}
                   </option>
                 )}
                 {d.clients
@@ -352,8 +375,9 @@ export function Roles({
         </form>
       )}
       <section className="tc-card">
+        <div className="tc-kicker">Settings · Roles</div>
         <h2>Assigned roles</h2>
-        {ws.id === "ndi" && (
+        {global && (
           <p className="mt-2">
             The primary NDI Admin is protected by the service configuration.
           </p>

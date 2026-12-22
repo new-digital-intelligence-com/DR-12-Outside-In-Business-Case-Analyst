@@ -1,3 +1,15 @@
+import { DatabaseSync } from "node:sqlite";
+import { navigation } from "../src/components/tenancy/routing";
+import {
+  GET as modelList,
+  PATCH as modelPatch,
+} from "../src/app/api/models/route";
+import { POST as modelReview } from "../src/app/api/models/review/route";
+import {
+  createDraft,
+  modelUser,
+  verifySnapshot,
+} from "../src/lib/models/store";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -8,7 +20,10 @@ import { acceptGoogleIdentity, newSession } from "../src/lib/portal/security";
 import { safeReturnTo } from "../src/lib/portal/clientAuth";
 import { GET as health } from "../src/app/api/health/route";
 import { GET, POST } from "../src/app/api/workspaces/route";
-import { PATCH as userPatch } from "../src/app/api/users/route";
+import {
+  GET as usersGet,
+  PATCH as userPatch,
+} from "../src/app/api/users/route";
 import { access } from "../src/lib/tenancy/access";
 import { setupWorkspaces } from "../src/lib/tenancy/schema";
 import { fieldResult } from "../src/lib/tenancy/fieldService";
@@ -377,8 +392,218 @@ test("direct NDI cases use only the workspace formula version and client scope",
     email: viewer.user.email,
   });
   await post(owner, "ndi", { action: "publish", id, version: 1 });
+  const token = (await get(owner, "ndi", "&case=" + id)).current.token;
+  const resolve = (who: typeof owner) =>
+    GET(request(who.cookie, undefined, "?resolveLink=" + token));
+  assert.deepEqual(await (await resolve(owner)).json(), { workspace: "ndi" });
+  assert.equal((await resolve(viewer)).status, 403);
+  await get(owner, nsc, "&caseLink=" + token, 404);
   const d = await get(viewer, "ndi", "&case=" + id);
   assert.equal(d.current.tool.data.parameters[0].value, 300);
   assert.equal(d.workspace.manage, false);
   await post(viewer, "ndi", { action: "tool", tool, revision: 1 }, 403);
+});
+
+test("NDI admins explicitly choose an active workspace, including on bookmarked pages", () => {
+  const user = { ...owner.user, access: access(owner.user) };
+  const page = (query: string, choice = "") =>
+    navigation(user, new URLSearchParams(query), choice);
+  for (const query of [
+    "",
+    "view=login",
+    "view=cases&workspace=ndi",
+    "view=roles&workspace=nsc-global",
+    "view=models",
+    "assessment=123",
+    "view=accounts",
+  ]) {
+    assert.equal(page(query).view, "choose");
+    assert.equal(page(query).space, undefined);
+  }
+  assert.equal(page("", "ndi").view, "choose");
+  assert.equal(page("view=cases&workspace=nsc-global", "ndi").view, "choose");
+  assert.equal(page("view=global", "ndi").view, "global");
+  assert.equal(page("view=accounts", "global").view, "accounts");
+  assert.equal(page("view=global-roles", "global").space, undefined);
+  assert.equal(
+    page("view=roles&workspace=nsc-global", nsc).space?.name,
+    "NSC Global",
+  );
+  assert.equal(page("view=new&workspace=nsc-global", nsc).view, "cases");
+  assert.equal(page("view=legacy&workspace=ndi", "ndi").view, "legacy");
+  assert.equal(page("view=models&workspace=nsc-global", nsc).view, "models");
+  assert.equal(page("caseLink=abc").standalone, true);
+  assert.equal(page("share=abc").view, "choose");
+  assert.equal(page("share=abc", "ndi").view, "shared");
+  assert.equal(page("caseLink=abc").view, "choose");
+  assert.equal(page("caseLink=abc&workspace=nsc-global", nsc).view, "cases");
+  assert.equal(
+    page("view=clients&workspace=invalid", "invalid").view,
+    "choose",
+  );
+  const one = {
+    ...user,
+    access: { ndiAdmin: true, workspaces: user.access.workspaces.slice(0, 1) },
+  };
+  assert.equal(navigation(one, new URLSearchParams()).view, "choose");
+  const client = {
+    ...viewer.user,
+    access: {
+      ndiAdmin: false,
+      workspaces: [{ id: nsc, name: "NSC", active: true, manage: false }],
+    },
+  };
+  assert.equal(navigation(client, new URLSearchParams()).space?.id, nsc);
+  assert.equal(
+    navigation(client, new URLSearchParams("view=models&workspace=" + nsc))
+      .view,
+    "unavailable",
+  );
+  assert.equal(
+    navigation(client, new URLSearchParams("view=accounts")).view,
+    "unavailable",
+  );
+});
+
+test("global roles are separate from administration of NDI as a local workspace", async () => {
+  const local = login("local-manager@example.com");
+  const grant = {
+    action: "grant",
+    role: "client-admin",
+    email: local.user.email,
+    client: "",
+  };
+  await post(owner, "ndi", grant);
+  assert.deepEqual(
+    access(local.user).workspaces.map((w) => w.id),
+    ["ndi"],
+  );
+  assert.equal(access(local.user).ndiAdmin, false);
+  const localView = await get(local, "ndi");
+  const directoryFor = async (suffix: string) =>
+    (await (await usersGet(request(owner.cookie, undefined, suffix))).json())
+      .users as { id: string }[];
+  assert.ok((await directoryFor("")).some((u) => u.id === local.user.id));
+  assert.ok(
+    !(await directoryFor("?workspace=ndi")).some((u) => u.id === local.user.id),
+  );
+  assert.equal(
+    (await usersGet(request(owner.cookie, undefined, "?workspace=" + nsc)))
+      .status,
+    403,
+  );
+  assert.ok(
+    localView.members.some(
+      (m: { email: string }) => m.email === local.user.email,
+    ),
+  );
+  assert.ok(!JSON.stringify(localView.members).includes("ndi-admin"));
+  assert.ok(!JSON.stringify(localView.audit).includes("ndi-admin"));
+  await get(local, nsc, "", 403);
+  await post(local, "ndi", { action: "createWorkspace", name: "Global" }, 403);
+  await post(local, "ndi", { ...grant, role: "ndi-admin" }, 403);
+  await post(owner, nsc, { ...grant, role: "ndi-admin" }, 403);
+  const global = (who: typeof owner) =>
+    GET(request(who.cookie, undefined, "?global=roles"));
+  assert.equal((await global(local)).status, 403);
+  const directory = await (await global(owner)).json();
+  assert.deepEqual(Object.keys(directory).sort(), ["audit", "members"]);
+  assert.equal(directory.members[0].protected, true);
+  assert.ok(
+    directory.members.every((m: { role: string }) => m.role === "ndi-admin"),
+  );
+  await post(owner, "ndi", { ...grant, action: "revoke" });
+});
+
+test("workspace models are shared only with current managers of that workspace", async () => {
+  const local = login("model-manager@example.com");
+  const grant = {
+    action: "grant",
+    role: "client-admin",
+    email: local.user.email,
+    client: "",
+  };
+  await post(owner, nsc, grant);
+  const req = (who: typeof owner, ws: string, body?: object) =>
+    request(who.cookie, body, ws ? "?workspace=" + ws : "");
+  const tool = starter();
+  assert.equal(tool.kind, "formula");
+  const review = { definition: tool.data, questions: [], suggestions: [] };
+  const original = createDraft(owner.user, "private", review);
+  const ndiModel = createDraft(modelUser(req(owner, "ndi")), "ndi", review);
+  const nscModel = createDraft(modelUser(req(owner, nsc)), "nsc", review);
+  const ids = async (who: typeof owner, ws: string) => {
+    const res = await modelList(req(who, ws));
+    assert.equal(res.status, 200);
+    return (await res.json()).models.map((m: { id: string }) => m.id).sort();
+  };
+  assert.deepEqual(await ids(owner, ""), [original.id]);
+  assert.deepEqual(await ids(owner, "ndi"), [original.id, ndiModel.id].sort());
+  assert.deepEqual(await ids(owner, nsc), [nscModel.id]);
+  assert.deepEqual(await ids(local, nsc), [nscModel.id]);
+  assert.deepEqual(await ids(local, ""), []);
+  const approval = {
+    action: "approve",
+    id: nscModel.id,
+    version: 1,
+    definition: tool.data,
+    answers: [],
+    feedback: "",
+  };
+  assert.equal((await modelPatch(req(owner, "ndi", approval))).status, 404);
+  assert.equal((await modelPatch(req(owner, "", approval))).status, 404);
+  assert.equal((await modelPatch(req(local, nsc, approval))).status, 200);
+  assert.equal((await modelList(req(viewer, "ndi"))).status, 403);
+  assert.equal((await modelList(req(local, "ndi"))).status, 403);
+  const approved = await (
+    await modelList(
+      request(owner.cookie, undefined, "?workspace=" + nsc + "&approved"),
+    )
+  ).json();
+  assert.equal(approved.models[0].id, nscModel.id);
+  assert.throws(() =>
+    verifySnapshot(approved.models[0], undefined, owner.user),
+  );
+  const localApproved = await (
+    await modelPatch(req(owner, "ndi", { ...approval, id: ndiModel.id }))
+  ).json();
+  verifySnapshot(localApproved.model.active, undefined, owner.user);
+  await post(owner, nsc, { ...grant, action: "revoke" });
+  assert.equal((await modelList(req(local, nsc))).status, 403);
+  assert.equal((await modelPatch(req(local, nsc, approval))).status, 403);
+  assert.equal((await modelReview(req(local, nsc, {}))).status, 403);
+});
+
+test("upgrade preserves old workspace roles, private models and active tools on repeated setup", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE business_models (id TEXT PRIMARY KEY, updated_at TEXT);
+      INSERT INTO business_models VALUES('prior','2026');
+      CREATE TABLE workspaces(id TEXT PRIMARY KEY,name TEXT,active INTEGER DEFAULT 1,revision INTEGER DEFAULT 1,tool TEXT);
+      INSERT INTO workspaces(id,name,tool) VALUES('ndi','NDI','previous');
+      CREATE TABLE workspace_roles(workspace TEXT,email TEXT,client TEXT,role TEXT CHECK(role!='client-admin' OR workspace!='ndi'),PRIMARY KEY(workspace,email,client));
+      CREATE INDEX memberships_by_email ON workspace_roles(email);
+      INSERT INTO workspace_roles VALUES('ndi','prior@example.org','','ndi-admin');`);
+    setupWorkspaces(db);
+    db.exec(
+      "INSERT INTO workspace_roles VALUES('ndi','prior@example.org','','client-admin')",
+    );
+    setupWorkspaces(db);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM workspace_roles").get()?.n,
+      2,
+    );
+    assert.equal(
+      db.prepare("SELECT workspace FROM business_models WHERE id='prior'").get()
+        ?.workspace,
+      null,
+    );
+    assert.equal(
+      db.prepare("SELECT tool FROM workspaces WHERE id='ndi'").get()?.tool,
+      "previous",
+    );
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
 });

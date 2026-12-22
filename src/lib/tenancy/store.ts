@@ -113,6 +113,41 @@ function caseRow(workspace: string, id: string) {
   return row;
 }
 
+const globalActions =
+  "(action IN ('grant ndi-admin','revoke ndi-admin','Created analyst','Created client account') OR action LIKE 'Account %' OR (action='Created client' AND workspace='ndi' AND target LIKE '%@%'))";
+export function globalRoles(user: PortalUser) {
+  if (!admin(user)) denied();
+  const db = database();
+  const members = db
+    .prepare(
+      "SELECT email,client,role FROM workspace_roles WHERE role='ndi-admin' ORDER BY email",
+    )
+    .all() as unknown as Membership[];
+  members.unshift({
+    email: ownerEmail(),
+    client: "",
+    role: "ndi-admin",
+    protected: true,
+  });
+  const history = db
+    .prepare(
+      `SELECT actor,action,target,at FROM workspace_audit WHERE workspace='ndi' AND ${globalActions} ORDER BY id DESC LIMIT 25`,
+    )
+    .all();
+  return { members, audit: history };
+}
+
+export function resolveSharedWorkspace(user: PortalUser, link: string) {
+  if (!admin(user)) denied();
+  const match = database()
+    .prepare(
+      "SELECT c.workspace FROM workspace_cases c JOIN workspaces w ON w.id=c.workspace AND w.active=1 WHERE c.token=?",
+    )
+    .get(link);
+  if (!match) absent();
+  return { workspace: String(match.workspace) };
+}
+
 export function dashboard(
   user: PortalUser,
   workspace: string,
@@ -124,7 +159,7 @@ export function dashboard(
     const found = db
       .prepare("SELECT workspace,id FROM workspace_cases WHERE token=?")
       .get(link);
-    if (!found) absent();
+    if (!found || (workspace && workspace !== found.workspace)) absent();
     workspace = String(found.workspace);
     selected = String(found.id);
   }
@@ -179,21 +214,14 @@ export function dashboard(
   const members = manage
     ? (db
         .prepare(
-          "SELECT email,client,role FROM workspace_roles WHERE workspace=? ORDER BY role,email",
+          "SELECT email,client,role FROM workspace_roles WHERE workspace=? AND role!='ndi-admin' ORDER BY role,email",
         )
         .all(workspace) as unknown as Membership[])
     : [];
-  if (manage && workspace === "ndi" && ownerEmail())
-    members.unshift({
-      email: ownerEmail(),
-      client: "",
-      role: "ndi-admin",
-      protected: true,
-    });
   const history = manage
     ? (db
         .prepare(
-          "SELECT actor,action,target,at FROM workspace_audit WHERE workspace=? ORDER BY id DESC LIMIT 25",
+          `SELECT actor,action,target,at FROM workspace_audit WHERE workspace=? AND NOT ${globalActions} ORDER BY id DESC LIMIT 25`,
         )
         .all(workspace) as unknown as Dashboard["audit"])
     : [];
@@ -304,7 +332,8 @@ export function change(user: PortalUser, workspace: string, input: unknown) {
           client
             ? cmd.role !== "client-user"
             : !admin(user) ||
-              cmd.role !== (workspace === "ndi" ? "ndi-admin" : "client-admin")
+              (cmd.role !== "client-admin" &&
+                !(cmd.role === "ndi-admin" && workspace === "ndi"))
         )
           denied();
         if (cmd.role === "ndi-admin") {

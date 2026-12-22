@@ -6,7 +6,12 @@ import {
   rateLimit,
   PortalError,
 } from "@/lib/portal/security";
-import { dashboard, change } from "@/lib/tenancy/store";
+import {
+  dashboard,
+  change,
+  globalRoles,
+  resolveSharedWorkspace,
+} from "@/lib/tenancy/store";
 import { linkMessage } from "@/lib/tenancy/types";
 import { gmailConfigured, sendGmail } from "@/lib/gmail";
 import { audit } from "@/lib/tenancy/access";
@@ -17,6 +22,9 @@ export async function GET(request: Request) {
   try {
     const user = requireUser(request);
     const params = new URL(request.url).searchParams;
+    const resolve = params.get("resolveLink");
+    if (resolve) return reply(resolveSharedWorkspace(user, resolve));
+    if (params.get("global") === "roles") return reply(globalRoles(user));
     return reply(
       dashboard(
         user,
