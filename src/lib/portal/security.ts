@@ -8,6 +8,7 @@ import {
 import { promisify } from "node:util";
 import { OAuth2Client, type TokenPayload } from "google-auth-library";
 import { NextResponse } from "next/server";
+import { withAccess } from "../tenancy/access";
 import { database, transaction } from "./db";
 import type { PortalUser } from "./types";
 
@@ -173,7 +174,7 @@ export function sessionResponse(
   extra: Record<string, unknown> = {},
 ) {
   const response = NextResponse.json(
-    { ...extra, user },
+    { ...extra, user: withAccess(user) },
     { headers: { "Cache-Control": "no-store" } },
   );
   response.cookies.set(COOKIE, newSession(user), {
@@ -259,6 +260,11 @@ export function acceptGoogleIdentity(payload: TokenPayload): PortalUser {
     const linked = db
       .prepare("SELECT * FROM users WHERE google_sub=?")
       .get(payload.sub) as unknown as UserRow | undefined;
+    if (linked && linked.email !== email)
+      throw new PortalError(
+        403,
+        "Your Google email has changed. Ask your administrator to review your account before signing in.",
+      );
     let user = linked || findUser(email);
     const ndi =
       isNdiEmail(email) &&

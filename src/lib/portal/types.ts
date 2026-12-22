@@ -5,9 +5,10 @@ import type { ModelSnapshot } from "../models/definition";
 export type Role = "analyst" | "client";
 export const ROLE_LABELS: Record<Role, string> = {
   analyst: "NDI Sales Analyst",
-  client: "Client",
+  client: "Client User",
 };
 export interface PortalUser {
+  access?: import("../tenancy/types").Access;
   id: string;
   email: string;
   name: string;

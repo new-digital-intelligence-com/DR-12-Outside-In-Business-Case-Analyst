@@ -6,7 +6,7 @@ export default function PortalLogin() {
     <main className="mx-auto w-full max-w-md px-5 py-14">
       <p className="text-sm font-semibold text-blue-700">NDI / BUSINESS CASE</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-        Your transformation starts here
+        Sign in to your workspace
       </h1>
       <p className="mt-4 text-sm leading-6 text-slate-600">
         Clients can open their assessment link, review the business case and
@@ -14,7 +14,7 @@ export default function PortalLogin() {
         settings.
       </p>
       <section className="mt-7 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="font-semibold">NDI Sales Analysts</h2>
+        <h2 className="font-semibold">NDI team</h2>
         <p className="text-sm text-slate-600">
           Sign in with your NDI Google Workspace account.
         </p>
@@ -22,7 +22,7 @@ export default function PortalLogin() {
       </section>
       <details className="mt-5 rounded-2xl border border-slate-200 bg-white p-6">
         <summary className="cursor-pointer font-semibold">
-          Client sign-in
+          NDI client admins and client users
         </summary>
         <div className="mt-5">
           <ClientSignIn />

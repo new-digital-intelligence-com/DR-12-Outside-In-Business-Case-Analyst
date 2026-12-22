@@ -1,5 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-html-link-for-pages -- A full page change preserves existing unsaved-change prompts. */
+import { useAuth } from "@/lib/AuthProvider";
+import { navigation, route } from "./tenancy/routing";
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -43,10 +45,9 @@ function Contents({
   close?: () => void;
 }) {
   const params = useSearchParams();
-  const view =
-    params.has("share") || params.has("assessment")
-      ? "list"
-      : params.get("view") || "list";
+  const { session } = useAuth();
+  const { space, active, view } = navigation(session, params);
+  const admin = !session || session.access?.ndiAdmin;
   const start = params.get("start");
   function link(
     label: string,
@@ -106,12 +107,61 @@ function Contents({
           <NavIcon name={close ? "close" : "panel"} />
         </button>
       </div>
-      <div className="mt-7 space-y-1">
-        <p className={heading}>Workspace</p>
-        {link("Assessments", "list", "/", view === "list")}
-        {analyst && link("New assessment", "add", "/?view=new", view === "new")}
-      </div>
+      {space && (
+        <div className="mt-5 space-y-1">
+          {!compact && (
+            <label className={heading + " block"}>
+              Workspace
+              <select
+                className="portal-input !text-sm !font-semibold normal-case tracking-normal"
+                value={space.id}
+                onChange={(e) => {
+                  window.location.href = route(e.target.value);
+                }}
+              >
+                {active.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {link("Assessments", "list", route(space.id), view === "cases")}
+          {space.manage && (
+            <>
+              {link(
+                "New assessment",
+                "add",
+                route(space.id, "create"),
+                view === "create",
+              )}
+              {link(
+                "Clients",
+                "accounts",
+                route(space.id, "clients"),
+                view === "clients",
+              )}
+              {link(
+                "Business case tool",
+                "models",
+                route(space.id, "tool"),
+                view === "tool",
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="mt-5 space-y-1 border-t border-slate-100 pt-4">
+        <p className={heading}>NDI transformation</p>
+        {link(
+          space ? "AI assessments" : "Assessments",
+          "list",
+          "/?view=legacy",
+          view === "legacy",
+        )}
+        {analyst &&
+          link("New AI assessment", "add", "/?view=new", view === "new")}
         {link(
           "Model management",
           "models",
@@ -135,16 +185,32 @@ function Contents({
           </div>
         )}
       </div>
-      {analyst && (
-        <div className="mt-auto pt-10">
-          <div className="border-t border-slate-200 pt-5">
+      {(admin || space?.manage) && (
+        <div className="mt-auto pt-6">
+          <div className="border-t border-slate-200 pt-4">
             <p className={heading}>Admin</p>
-            {link(
-              "Accounts & roles",
-              "accounts",
-              "/?view=accounts",
-              view === "accounts",
-            )}
+            {admin &&
+              link(
+                "NDI clients",
+                "accounts",
+                route(session ? "ndi" : "sample", "partners"),
+                view === "partners",
+              )}
+            {space?.manage &&
+              link(
+                "Settings → Roles",
+                "accounts",
+                route(space.id, "roles"),
+                view === "roles",
+              )}
+            {session &&
+              admin &&
+              link(
+                "Accounts & roles",
+                "accounts",
+                "/?view=accounts",
+                view === "accounts",
+              )}
           </div>
         </div>
       )}

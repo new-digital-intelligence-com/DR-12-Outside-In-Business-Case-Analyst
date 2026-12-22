@@ -14,7 +14,7 @@ export default function EmailSignIn() {
   }, []);
   return (
     <main className="mx-auto max-w-md space-y-5 px-6 py-16">
-      <h1 className="text-3xl font-semibold">Save your assessment settings</h1>
+      <h1 className="text-3xl font-semibold">Sign in to Business Case</h1>
       <p>
         Confirm sign-in to continue. If you are new, this creates your client
         account.

@@ -14,6 +14,10 @@ import { gmailConfigured, sendGmail } from "../gmail";
 export function safeReturnTo(value: unknown): string {
   if (typeof value !== "string") return "/";
   if (
+    /^\/\?view=(?:cases|partners|roles|tool|clients|create)&workspace=(?:ndi|nsc-global|[a-f0-9-]{36})(?:&(?:case|client)=[a-f0-9-]{36})?$/.test(
+      value,
+    ) ||
+    /^\/\?caseLink=[\w-]{43}$/.test(value) ||
     /^\/\?share=[\w-]{43}$/.test(value) ||
     /^\/\?assessment=[a-f0-9-]{36}$/.test(value)
   )
@@ -64,7 +68,7 @@ export async function requestEmailSignIn(
     await sendGmail({
       to: email,
       subject: "Your NDI assessment sign-in link",
-      html: `<p>Sign in to save your assessment settings.</p><p><a href="${link}">Sign in to your assessment</a></p><p>This link works once and expires in 15 minutes. Your client account is created automatically if you are new.</p><p>If you did not request this link, you can ignore this email.</p>`,
+      html: `<p>Sign in to continue to Business Case.</p><p><a href="${link}">Sign in to your assessment</a></p><p>This link works once and expires in 15 minutes. Your client account is created automatically if you are new.</p><p>If you did not request this link, you can ignore this email.</p>`,
     });
   } catch {
     database()

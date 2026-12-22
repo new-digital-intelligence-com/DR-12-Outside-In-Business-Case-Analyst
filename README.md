@@ -2,12 +2,30 @@
 
 The production application is [outside-in-assessment on Railway](https://outside-in-assessment-production.up.railway.app). Changes to `main` deploy to that existing service. No separate preview environment is required.
 
-## Accounts and client assessments
+## Workspaces and access
 
-- **NDI Sales Analyst:** verified Google Workspace users at `new-digital-intelligence.com` receive this role automatically. Analysts can research companies, create and edit assessments, manage client accounts, assign assessments and upload client logos.
+Set `NDI_ADMIN_EMAIL` to the primary administrator’s exact NDI Google Workspace email. This is a server setting. The account must be active and have a verified NDI Google identity. Admin → Settings → Roles shows this protected owner and lets NDI Admins grant or revoke additional NDI Admins in the NDI workspace. Additional NDI Admins must be existing verified NDI analysts. An NDI email by itself conveys no access to the new workspaces.
+
+1. Open **Admin → NDI clients** to create, rename or suspend an NDI client. Open its workspace or choose **Assign admin**. Assign the **NDI Client Admin** role to a specific email address. No invitation is sent automatically.
+2. Select **NDI** for a direct end client or select an NDI client such as **NSC Global**. Under **Clients**, create the end client. **Assign users** grants the Client User role for that end client only. Use Google or a one-time email link with the assigned address. Microsoft sign-in remains available for the original portal and does not inherit email assignments.
+3. **Business case tool** manages the selected workspace’s approved calculator. New workspaces start with an editable service savings example. Use **Upload or import a tool** to check a downloaded JSON tool or a formula definition (up to 600 KB), or import a copy from your approved personal models. Use **Model management** to review workbook and document uploads first. Review the results and approve changes to set the defaults for future assessments. Existing assessments keep their own copy, including the original formula definitions. Client Users cannot change the approved tool.
+4. **New assessment** lets administrators select an end client and save a named draft. **Create client link** publishes to all current and future assigned users of that end client. Links require sign-in and can be copied or emailed to one assigned address after preview and confirmation. **Revoke link** withdraws the case. Suspending an organisation withdraws its links. Re-enabling requires publishing new links. Changes to live roles take effect on the next request. The Roles page includes recent activity.
+5. The original process and software tool is under **NDI transformation → AI assessments**. Existing analyst access to this tool, legacy client accounts, personal models, reports and anonymous legacy links remain separate. Only NDI Admins can update service-wide accounts.
+
+### NSC Global
+
+The first database open creates the NDI and NSC Global workspaces once. The server seeds the reviewed Field Service calculator from the supplied two-team example. No external administrator or end client is provisioned. Replace example inputs before presenting a case. Use the original unmodified NSC HTML file, a standard version 1 NSC case JSON export, or a downloaded tool JSON to import settings in this workspace. The HTML import matches the reviewed file by SHA-256. The app runs its own typed calculator and never executes uploaded scripts. Private cost files are rejected. Only include client-facing inputs and notes. Shared clients can view and print the assessment. Both pricing methods and all three scenarios are tested against the supplied example.
+
+### Release and recovery
+
+The Railway Docker build gates release on the tests, lint, type checks and production build. The health check at `/api/health` opens persistent storage, checks the seeded workspace tools and verifies that the primary administrator setting is in an NDI domain on Railway. Keep the existing single replica and volume. Take and verify a volume backup before migration. The additive SQLite migration creates `workspaces`, `organisations`, `workspace_roles`, `workspace_cases` and `workspace_audit` in one transaction. Re-running it preserves edits. For an application rollback redeploy the previous commit on the same volume. Legacy code ignores the new tables. For data recovery stop writes, preserve the current volume, restore the verified pre-release Railway backup to the service, then verify the database and accounts before resuming writes. A restore loses post-backup writes unless reconciled.
+
+## Original NDI accounts and client assessments
+
+- **NDI Sales Analyst:** verified Google Workspace users at `new-digital-intelligence.com` receive this role automatically. Analysts can research companies, create and edit assessments, assign assessments and upload client logos.
 - **Client:** anyone holding a shared assessment link can review the business case, edit inputs and download a report without logging in. Saving settings requires Google, Microsoft or an emailed sign-in link. Each account saves its own settings; the analyst assessment and other clients' settings remain unchanged.
 
-Clients register on first verified sign-in. Email links expire after 15 minutes, are stored hashed and work once. Password/activation sign-in has been replaced. NDI staff must use their verified NDI Google Workspace account. Microsoft identities are bound to their immutable tenant/object identifiers and never linked to existing accounts using a mutable email claim. Clients should use the same sign-in method to return to their saved settings. Analysts can still create accounts in advance or disable an account.
+Clients register on first verified sign-in. Email links expire after 15 minutes, are stored hashed and work once. Password/activation sign-in has been replaced. NDI staff must use their verified NDI Google Workspace account. Microsoft identities are bound to their immutable tenant/object identifiers and never linked to existing accounts using a mutable email claim. Clients should use the same sign-in method to return to their saved settings. NDI Admins can create accounts in advance or disable an account.
 
 Create an assessment through the research and process-mapping wizard, then save it. Under **Client access & branding**, optionally assign a client and upload a PNG/JPEG/WebP logo (up to 1 MB). In the top toolbar, **Create client link** explicitly saves and shares a draft. Shared assessments show the external URL beside **Download PDF** and **Download Excel**, with **Copy link** and **Open** directly beside the URL field. The controls remain available on shared client links and when clients reopen saved assessments. Copying reuses the existing shared link; personal settings stay associated with the signed-in account. Reading the toolbar never publishes a draft or creates a new link. Previously copied account URLs are private workspace links; use the client link for anonymous review. Returning an assessment to Draft revokes its client link. The first shared version is preserved as the original analyst assessment. Client downloads can use unsaved inputs, validated and recalculated server-side, with the analyst's logo. Clicking Save settings temporarily retains the draft in that browser for up to 30 minutes so email sign-in can continue in another tab; a successful save clears it.
 
@@ -17,7 +35,7 @@ During research, **Fill missing fields manually** stops the current search and o
 
 ## Model management
 
-Sign in as an analyst or client and open **Model management** in the sidebar. On a narrow screen, open the navigation menu first. Analysts can find **Accounts & roles** under **Admin** at the bottom.
+Sign in as an analyst or client and open **Model management** in the sidebar. On a narrow screen, open the navigation menu first. NDI Admins can find **Accounts & roles** under **Admin** at the bottom.
 
 1. Choose **Create new model** to describe a product, its customers and the outcome to measure. Alternatively, choose **Upload model** and provide a file, public HTTPS page or worked example.
 2. Review the AI suggestions and questions. Enter answers or instructions and choose **Apply answers with AI** to revise the draft. You can also edit names, units, inputs and formulas directly. Check the preview and save a draft to return later.

@@ -1,3 +1,4 @@
+import { admin, audit, ownerEmail } from "@/lib/tenancy/access";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { database, transaction } from "@/lib/portal/db";
@@ -15,9 +16,13 @@ import {
 
 export async function GET(request: Request) {
   try {
-    requireUser(request, true);
+    const actor = requireUser(request, true);
     const users = database()
-      .prepare("SELECT * FROM users ORDER BY name")
+      .prepare(
+        admin(actor)
+          ? "SELECT * FROM users ORDER BY name"
+          : "SELECT * FROM users u WHERE role='client' AND NOT EXISTS(SELECT 1 FROM workspace_roles r WHERE r.email=u.email AND r.workspace!='ndi') ORDER BY name",
+      )
       .all()
       .map((row: unknown) =>
         publicUser(row as NonNullable<ReturnType<typeof userById>>),
@@ -33,8 +38,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    requireUser(request, true);
     const body = await readJson(request, 4000);
+    const actor = requireUser(request, true);
+    if (!admin(actor))
+      throw new PortalError(403, "NDI Admin access is required.");
     const email = String(body.email || "")
       .trim()
       .toLowerCase();
@@ -61,6 +68,7 @@ export async function POST(request: Request) {
     database()
       .prepare("INSERT INTO users(id,email,name,role) VALUES(?,?,?,?)")
       .run(id, email, name, role);
+    audit("ndi", actor, "Created " + role, email);
     return NextResponse.json({
       user: publicUser(userById(id)!),
     });
@@ -71,8 +79,10 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     sameOrigin(request);
-    const actor = requireUser(request, true);
     const body = await readJson(request, 4000);
+    const actor = requireUser(request, true);
+    if (!admin(actor))
+      throw new PortalError(403, "NDI Admin access is required.");
     const user = userById(String(body.id || ""));
     if (!user) throw new PortalError(404, "Account not found.");
     const role = body.role === undefined ? user.role : body.role;
@@ -92,7 +102,21 @@ export async function PATCH(request: Request) {
         400,
         "Another analyst must change your own access.",
       );
+    if (user.email === ownerEmail() && (!active || role !== "analyst"))
+      throw new PortalError(400, "The primary NDI Admin must remain active.");
     transaction(() => {
+      if (role !== "analyst" || !active)
+        database()
+          .prepare(
+            "DELETE FROM workspace_roles WHERE email=? AND role='ndi-admin'",
+          )
+          .run(user.email);
+      audit(
+        "ndi",
+        actor,
+        "Account " + role + (active ? " active" : " disabled"),
+        user.email,
+      );
       database()
         .prepare("UPDATE users SET role=?,active=? WHERE id=?")
         .run(String(role), active ? 1 : 0, user.id);

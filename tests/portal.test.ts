@@ -106,6 +106,7 @@ before(() => {
     path.join(tmpdir(), "oia-unit-test-"),
   );
   process.env.NDI_EMAIL_DOMAINS = "new-digital-intelligence.com";
+  process.env.NDI_ADMIN_EMAIL = "analyst@new-digital-intelligence.com";
   analyst = acceptGoogleIdentity(
     payload(
       "analyst@new-digital-intelligence.com",

@@ -14,32 +14,34 @@ export default function AppHeader() {
     <header className="print-hide border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-3">
-          {session && home && (
-            <MobileNav analyst={session.role === "analyst"} />
-          )}
+          {home && <MobileNav analyst={session?.role === "analyst"} />}
           <a href="/" className="flex items-center gap-3">
-            {(!session || !home) && (
+            {
               // eslint-disable-next-line @next/next/no-img-element -- Local brand asset with known dimensions.
               <img
                 src="/brand/ndi-logo.png"
                 alt="New Digital Intelligence"
                 width={1111}
                 height={620}
-                className="h-12 w-auto"
+                className={"h-12 w-auto " + (home ? "min-[1120px]:hidden" : "")}
               />
-            )}
+            }
             {session && home && (
               <span className="hidden h-12 min-[1120px]:block" />
             )}
             <span className="text-sm font-semibold text-slate-800">
-              AI Opportunity Assessment
+              Business Case
             </span>
           </a>
         </div>
         {session ? (
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="rounded-full bg-blue-50 px-3 py-1 text-blue-700">
-              {ROLE_LABELS[session.role]}
+              {session.access?.ndiAdmin
+                ? "NDI Admin"
+                : session.access?.workspaces.some((w) => w.manage)
+                  ? "NDI Client Admin"
+                  : ROLE_LABELS[session.role]}
             </span>
             <span>{session.name}</span>
             <AssistantToggle />
@@ -51,9 +53,12 @@ export default function AppHeader() {
             </button>
           </div>
         ) : (
-          <span className="text-xs text-slate-500">
-            Analyst &amp; client portal
-          </span>
+          <div className="flex items-center gap-3">
+            <AssistantToggle />
+            <a href="/?view=login" className="portal-primary">
+              Sign in
+            </a>
+          </div>
         )}
       </div>
       {error && <p role="alert">{error}</p>}

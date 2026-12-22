@@ -1,3 +1,4 @@
+import { withAccess } from "@/lib/tenancy/access";
 import { NextResponse } from "next/server";
 import {
   apiError,
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   try {
     return NextResponse.json(
       {
-        user: currentUser(request),
+        user: withAccess(currentUser(request)),
         microsoftClientId: process.env.MICROSOFT_CLIENT_ID || null,
         googleClientId:
           process.env.GOOGLE_CLIENT_ID ||

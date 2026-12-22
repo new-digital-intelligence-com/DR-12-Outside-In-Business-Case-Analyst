@@ -7,8 +7,10 @@ import GoogleSignInButton from "./GoogleSignInButton";
 
 export default function ClientSignIn({
   returnTo = "/",
+  scoped = false,
 }: {
   returnTo?: string;
+  scoped?: boolean;
 }) {
   const { signIn, microsoftClientId } = useAuth();
   const msal = useRef<PublicClientApplication | null>(null);
@@ -18,7 +20,7 @@ export default function ClientSignIn({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!microsoftClientId) return;
+    if (scoped || !microsoftClientId) return;
     let active = true;
     void (async () => {
       const { PublicClientApplication } = await import("@azure/msal-browser");
@@ -48,51 +50,60 @@ export default function ClientSignIn({
     return () => {
       active = false;
     };
-  }, [microsoftClientId]);
+  }, [microsoftClientId, scoped]);
   return (
     <div className="space-y-5">
-      <p className="text-sm text-slate-600">
-        Sign in or create a client account to save your own settings.
-      </p>
-      <GoogleSignInButton />
-      <button
-        className="portal-secondary w-full"
-        disabled={busy || !nonce || !microsoftClientId}
-        onClick={async () => {
-          if (!msal.current) return;
-          setBusy(true);
-          setError("");
-          try {
-            const result = await msal.current.loginPopup({
-              scopes: ["openid", "profile", "email"],
-              nonce,
-              prompt: "select_account",
-            });
-            await signIn({ action: "microsoft", credential: result.idToken });
-          } catch {
-            setError(
-              "Microsoft sign-in was not completed. Please try again or use email.",
-            );
-            try {
-              const challenge = await portalFetch<{ nonce: string }>(
-                "/api/auth/microsoft",
-                "POST",
-              );
-              setNonce(challenge.nonce);
-            } catch {
-              setNonce("");
-            }
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        Continue with Microsoft
-      </button>
-      {!microsoftClientId && (
-        <p className="text-xs text-slate-500">
-          Microsoft sign-in is being configured.
+      {!scoped && (
+        <p className="text-sm text-slate-600">
+          Sign in or create a client account to save your own settings.
         </p>
+      )}
+      <GoogleSignInButton />
+      {!scoped && (
+        <>
+          <button
+            className="portal-secondary w-full"
+            disabled={busy || !nonce || !microsoftClientId}
+            onClick={async () => {
+              if (!msal.current) return;
+              setBusy(true);
+              setError("");
+              try {
+                const result = await msal.current.loginPopup({
+                  scopes: ["openid", "profile", "email"],
+                  nonce,
+                  prompt: "select_account",
+                });
+                await signIn({
+                  action: "microsoft",
+                  credential: result.idToken,
+                });
+              } catch {
+                setError(
+                  "Microsoft sign-in was not completed. Please try again or use email.",
+                );
+                try {
+                  const challenge = await portalFetch<{ nonce: string }>(
+                    "/api/auth/microsoft",
+                    "POST",
+                  );
+                  setNonce(challenge.nonce);
+                } catch {
+                  setNonce("");
+                }
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Continue with Microsoft
+          </button>
+          {!microsoftClientId && (
+            <p className="text-xs text-slate-500">
+              Microsoft sign-in is being configured.
+            </p>
+          )}
+        </>
       )}
       <form
         className="space-y-3 border-t border-slate-200 pt-5"

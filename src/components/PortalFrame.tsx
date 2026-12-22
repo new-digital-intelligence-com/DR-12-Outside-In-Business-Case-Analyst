@@ -1,4 +1,5 @@
 "use client";
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { AuthProvider } from "@/lib/AuthProvider";
 import PortalShell from "./PortalShell";
@@ -13,10 +14,18 @@ export default function PortalFrame({
   if (pathname === "/auth/microsoft") return children;
   return (
     <AuthProvider>
-      <PortalShell>
-        <AppHeader />
-        {children}
-      </PortalShell>
+      <Suspense
+        fallback={
+          <p role="status" className="p-8">
+            Loading Business Case…
+          </p>
+        }
+      >
+        <PortalShell>
+          <AppHeader />
+          {children}
+        </PortalShell>
+      </Suspense>
     </AuthProvider>
   );
 }

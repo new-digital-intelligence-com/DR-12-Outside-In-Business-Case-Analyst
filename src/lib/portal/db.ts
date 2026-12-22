@@ -1,3 +1,4 @@
+import { setupWorkspaces } from "../tenancy/schema";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -6,7 +7,7 @@ import path from "node:path";
 const databases = ((
   globalThis as unknown as { portalDatabases?: Map<string, DatabaseSync> }
 ).portalDatabases ??= new Map());
-export function database() {
+export function database(): DatabaseSync {
   const dir =
     process.env.PORTAL_DATA_DIR ||
     process.env.RAILWAY_VOLUME_MOUNT_PATH ||
@@ -44,6 +45,7 @@ export function database() {
     );
     CREATE INDEX IF NOT EXISTS models_by_owner ON business_models(owner_id, updated_at DESC);
   `);
+  setupWorkspaces(db);
   databases.set(filename, db);
   return db;
 }

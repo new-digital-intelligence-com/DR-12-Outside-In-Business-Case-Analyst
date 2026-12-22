@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { navigation } from './tenancy/routing';
 import { useAuth } from '@/lib/AuthProvider';
 import AssistantMarkdown from './AssistantMarkdown';
 import {
@@ -169,9 +170,13 @@ export function AssistantToggle() {
 }
 
 export default function AssistantSidebar() {
-  const modelManagement = useSearchParams().get('view') === 'models';
+  const params=useSearchParams();
+  const modelManagement = params.get("view")==="models";
   const { session } = useAuth();
-  const chatKey = `${CHAT_KEY}:${session?.id || 'none'}`;
+  const {space,view:page}=navigation(session,params);
+  const guide=!session||['create','cases','roles','tool','partners','clients'].includes(page);
+  const chatKey = `${CHAT_KEY}:${session?.id || 'none'}:${guide ? space?.id || 'help' : 'ndi'}`;
+  const topic=({create:'New assessment',cases:'Assessments',roles:'Roles',tool:'Business case tool',partners:'NDI clients',clients:'Clients'} as Record<string,string>)[page]||'Business Case';
   const pathname = usePathname();
   const view = useStoreValue(currentView);
   const desktopOpen = useStoreValue((s) => s.desktopOpen);
@@ -207,6 +212,7 @@ export default function AssistantSidebar() {
 
   useEffect(() => {
     let active = true;
+    if(guide)return;
     fetch('/api/assistant')
       .then((res) => (res.ok ? (res.json() as Promise<{ configured?: boolean }>) : null))
       .then((body) => {
@@ -216,7 +222,7 @@ export default function AssistantSidebar() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [guide]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -272,6 +278,16 @@ export default function AssistantSidebar() {
       content: message,
       ...(sentFiles.length ? { files: sentFiles.map((f) => f.name) } : {}),
     };
+    if(guide){
+      const answer=/role|access|user|admin/i.test(message)?
+      'In Admin → Settings → Roles, NDI Admins can assign an administrator to an NDI client. Administrators can assign a Client User to a specific end client. Ask your administrator if you need access.':
+      /parameter|tool|import|upload|formula/i.test(message)?
+      'Choose Business case tool to review the defaults. Upload a checked JSON tool or import an approved model from your library. Approving changes affects new assessments only.':
+      /share|send|link/i.test(message)?
+      'Assign a Client User under Settings → Roles, save the assessment and choose Create client link. Copy it or preview the email and confirm delivery. Revoke link withdraws access.':
+      'Choose a workspace, open Clients and create an end client. Select New assessment, review the inputs and save a draft. Client Users can view shared assessments. This guide has no access to private data.';
+      setMessages(prev=>[...prev,userMessage,{id:newId(),role:'assistant',content:answer}]);setInput('');setError('');return
+    }
     const history = messages.slice(-HISTORY_TURNS).map((m) => ({ role: m.role, content: historyText(m) }));
 
     setMessages((prev) => [...prev, userMessage]);
@@ -369,7 +385,7 @@ export default function AssistantSidebar() {
         />
       )}
 
-      {!drawerOpen && !modelManagement && (
+      {!drawerOpen && !modelManagement && !guide && (
         <button
           type="button"
           onClick={() => setAssistantOpen(true)}
@@ -398,7 +414,7 @@ export default function AssistantSidebar() {
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 rounded-full ${disabled ? 'bg-amber-500' : 'bg-emerald-500'}`}
               />
-              {disabled ? 'Not configured on this server' : 'Grounded in this assessment'}
+              {guide ? topic+' · Guided help' : disabled ? 'Not configured on this server' : 'Grounded in this assessment'}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -438,11 +454,10 @@ export default function AssistantSidebar() {
           {!messages.length && !disabled && (
             <div>
               <p className="text-sm text-slate-600">
-                Ask about this assessment: the figures, how values and rankings are calculated, what to do in each
-                step, and which NDI AI Employees fit.
+                {guide?'Ask how to prepare an assessment, change a tool or share a link. This guide uses no private records.':'Ask how the assessment works, how figures and rankings are calculated, or which AI Employees fit.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {STARTERS[view].map((q) => (
+                {(guide ? ['How do I create an assessment?', 'Who can manage roles?', 'How do I import a tool?', 'How do I share a link?'] : STARTERS[view]).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -529,7 +544,7 @@ export default function AssistantSidebar() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              disabled={busy || reading || disabled || files.length >= MAX_FILES}
+              hidden={guide} disabled={guide || busy || reading || disabled || files.length >= MAX_FILES}
               className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
               <PaperclipIcon className="h-3.5 w-3.5" />
@@ -544,8 +559,7 @@ export default function AssistantSidebar() {
             </button>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-slate-400">
-            Enter sends, Shift+Enter adds a line. Up to 3 files (PDF, image, TXT, MD, CSV, TSV, JSON), 5 MB each, 8 MB
-            total. Answers can be wrong; check them against the figures.
+            {guide?"Enter sends. Shift+Enter adds a line.":"Enter sends. Shift+Enter adds a line. Up to 3 files, 5 MB each, 8 MB total. Check answers against the figures."}
           </p>
         </form>
       </aside>

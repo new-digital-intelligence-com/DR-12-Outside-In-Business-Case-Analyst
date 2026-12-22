@@ -10,6 +10,9 @@ import type {
 } from "@/lib/portal/types";
 import { DEFAULT_SOFTWARE } from "@/lib/software";
 import { portalFetch } from "@/lib/portal/client";
+import { useSearchParams } from "next/navigation";
+import TenantWorkspace from "./tenancy/Workspace";
+import { navigation } from "./tenancy/routing";
 import PortalLogin from "./PortalLogin";
 import AssessmentWizard from "./AssessmentWizard";
 import AccountManagement from "./AccountManagement";
@@ -17,6 +20,8 @@ import AssessmentEditor from "./AssessmentEditor";
 import ModelManagement from "./models/ModelManagement";
 export default function AssessmentPortal() {
   const { session, loading } = useAuth();
+  const params = useSearchParams();
+  const { view } = navigation(session, params);
   const [share, setShare] = useState<string | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Read the link after hydration.
@@ -27,6 +32,21 @@ export default function AssessmentPortal() {
       <p className="p-10 text-sm text-slate-500">Loading your workspace…</p>
     );
   if (share) return <SharedWorkspace token={share} user={session} />;
+  if (
+    ["cases", "partners", "create", "roles", "clients", "tool"].includes(view)
+  )
+    return (
+      <TenantWorkspace
+        key={[
+          session?.id,
+          JSON.stringify(session?.access),
+          params.get("workspace"),
+          params.get("caseLink"),
+          params.get("case"),
+          view,
+        ].join("|")}
+      />
+    );
   if (!session) return <PortalLogin />;
   return <Workspace key={session.id} user={session} />;
 }
@@ -120,7 +140,8 @@ function Workspace({
           }
         } else if (
           next === "models" ||
-          ((next === "accounts" || next === "new") && user.role === "analyst")
+          (next === "accounts" && user.access?.ndiAdmin) ||
+          (next === "new" && user.role === "analyst")
         ) {
           if (active) setView(next);
         } else {
@@ -139,7 +160,7 @@ function Workspace({
     return () => {
       active = false;
     };
-  }, [user.role]);
+  }, [user.role, user.access?.ndiAdmin]);
   async function create(data: AssessmentData) {
     setBusy(true);
     setError("");

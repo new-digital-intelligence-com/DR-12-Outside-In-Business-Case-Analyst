@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./workspaces.css";
 import PortalFrame from "@/components/PortalFrame";
 
 const monaSans = localFont({
@@ -12,7 +13,7 @@ const monaSans = localFont({
 
 export const metadata: Metadata = {
   icons: { icon: "/brand/ndi-logo.png", apple: "/brand/ndi-logo.png" },
-  title: "AI Opportunity Assessment",
+  title: "Business Case | New Digital Intelligence",
   description:
     "Outside-in AI opportunity assessment: FTE mapping, prioritization matrix and business case.",
 };

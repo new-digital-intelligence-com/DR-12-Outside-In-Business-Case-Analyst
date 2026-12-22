@@ -12,9 +12,13 @@ export default function PortalShell({
   const home = usePathname() === "/";
   return (
     <div className="flex flex-1">
-      {session && home && <WorkspaceNav analyst={session.role === "analyst"} />}
+      {home && <WorkspaceNav analyst={session?.role === "analyst"} />}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-      {session && <AssistantSidebar key={session.id} />}
+      {(session || home) && (
+        <AssistantSidebar
+          key={JSON.stringify([session?.id, session?.access])}
+        />
+      )}
     </div>
   );
 }
