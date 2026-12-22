@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { downloadBusinessCaseModel, portalFetch } from "@/lib/portal/client";
 import { ROLE_LABELS, type PortalUser, type Role } from "@/lib/portal/types";
 
-function ModelDownload() {
+export function ModelDownload() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -102,7 +102,7 @@ export default function AccountManagement({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Accounts &amp; roles</h1>
+        <h1 className="text-2xl font-semibold">Accounts</h1>
         <p className="mt-2 text-sm text-slate-500">
           Use Settings → Roles in the selected workspace for NDI Admin, NDI
           Client Admin and Client User assignments. The account settings here
@@ -140,13 +140,13 @@ export default function AccountManagement({
           />
         </label>
         <label className="portal-label">
-          Role
+          AI assessment access
           <select
             className="portal-input"
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
           >
-            <option value="client">Client</option>
+            <option value="client">Client User</option>
             <option value="analyst">NDI Sales Analyst</option>
           </select>
         </label>

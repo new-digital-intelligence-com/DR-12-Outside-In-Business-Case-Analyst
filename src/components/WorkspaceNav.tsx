@@ -206,7 +206,7 @@ function Contents({
             {session &&
               admin &&
               link(
-                "Accounts & roles",
+                "Accounts",
                 "accounts",
                 "/?view=accounts",
                 view === "accounts",

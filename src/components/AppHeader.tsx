@@ -5,10 +5,12 @@ import { useAuth } from "@/lib/AuthProvider";
 import { ROLE_LABELS } from "@/lib/portal/types";
 import { AssistantToggle } from "./AssistantSidebar";
 import { MobileNav } from "./WorkspaceNav";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { navigation } from "./tenancy/routing";
 export default function AppHeader() {
   const home = usePathname() === "/";
   const { session, signOut } = useAuth();
+  const { space } = navigation(session, useSearchParams());
   const [error, setError] = useState("");
   return (
     <header className="print-hide border-b border-slate-200 bg-white">
@@ -39,11 +41,13 @@ export default function AppHeader() {
             <span className="rounded-full bg-blue-50 px-3 py-1 text-blue-700">
               {session.access?.ndiAdmin
                 ? "NDI Admin"
-                : session.access?.workspaces.some((w) => w.manage)
+                : space?.manage
                   ? "NDI Client Admin"
                   : ROLE_LABELS[session.role]}
             </span>
-            <span>{session.name}</span>
+            <span className="hidden max-w-48 truncate sm:block">
+              {session.name}
+            </span>
             <AssistantToggle />
             <button
               className="rounded border border-slate-200 px-3 py-2"
@@ -54,7 +58,7 @@ export default function AppHeader() {
           </div>
         ) : (
           <div className="flex items-center gap-3">
-            <AssistantToggle />
+            {home && <AssistantToggle />}
             <a href="/?view=login" className="portal-primary">
               Sign in
             </a>

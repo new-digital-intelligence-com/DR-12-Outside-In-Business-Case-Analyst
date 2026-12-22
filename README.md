@@ -18,7 +18,7 @@ The first database open creates the NDI and NSC Global workspaces once. The serv
 
 ### Release and recovery
 
-The Railway Docker build gates release on the tests, lint, type checks and production build. The health check at `/api/health` opens persistent storage, checks the seeded workspace tools and verifies that the primary administrator setting is in an NDI domain on Railway. Keep the existing single replica and volume. Take and verify a volume backup before migration. The additive SQLite migration creates `workspaces`, `organisations`, `workspace_roles`, `workspace_cases` and `workspace_audit` in one transaction. Re-running it preserves edits. For an application rollback redeploy the previous commit on the same volume. Legacy code ignores the new tables. For data recovery stop writes, preserve the current volume, restore the verified pre-release Railway backup to the service, then verify the database and accounts before resuming writes. A restore loses post-backup writes unless reconciled.
+The Railway service uses `Dockerfile` and a 120-second `/api/health` check configured in the service settings. The Docker build gates release on the tests, lint, type checks and production build. The health check at `/api/health` opens persistent storage, checks the seeded workspace tools and verifies that the primary administrator setting is in an NDI domain on Railway. Keep the existing single replica and volume. Take and verify a volume backup before migration. The additive SQLite migration creates `workspaces`, `organisations`, `workspace_roles`, `workspace_cases` and `workspace_audit` in one transaction. Re-running it preserves edits. For an application rollback redeploy the previous commit on the same volume. Set the health check to `/` before rolling back to a revision that predates `/api/health`. Legacy code ignores the new tables. For data recovery stop writes, preserve the current volume, restore the verified pre-release Railway backup to the service, then verify the database and accounts before resuming writes. A restore loses post-backup writes unless reconciled.
 
 ## Original NDI accounts and client assessments
 
@@ -35,7 +35,7 @@ During research, **Fill missing fields manually** stops the current search and o
 
 ## Model management
 
-Sign in as an analyst or client and open **Model management** in the sidebar. On a narrow screen, open the navigation menu first. NDI Admins can find **Accounts & roles** under **Admin** at the bottom.
+Sign in as an analyst or client and open **Model management** in the sidebar. On a narrow screen, open the navigation menu first. NDI Admins can find **Accounts** under **Admin** at the bottom.
 
 1. Choose **Create new model** to describe a product, its customers and the outcome to measure. Alternatively, choose **Upload model** and provide a file, public HTTPS page or worked example.
 2. Review the AI suggestions and questions. Enter answers or instructions and choose **Apply answers with AI** to revise the draft. You can also edit names, units, inputs and formulas directly. Check the preview and save a draft to return later.
@@ -48,7 +48,7 @@ AI review uses the existing Anthropic configuration and requires a signed-in ses
 
 ## Generic Excel model
 
-NDI Sales Analysts can open **Accounts & roles → Download model (Excel)** without opening an assessment. The same-origin `POST /api/admin/business-case-model` checks the current analyst session. It uses only the built-in assumptions, workforce benchmarks and public AI employee examples. It ignores assessment IDs, share links and request bodies. No company figures, research, client settings or logos are included.
+NDI Sales Analysts can download the generic Excel model from **AI assessments**. NDI Admins can also open **Accounts → Download model (Excel)** without opening an assessment. The same-origin `POST /api/admin/business-case-model` checks the current analyst session. It uses only the built-in assumptions, workforce benchmarks and public AI employee examples. It ignores assessment IDs, share links and request bodies. No company figures, research, client settings or logos are included.
 
 Open the file in Excel with automatic calculation enabled. Enter revenue, profit (zero for break-even), loaded cost and either FTE or revenue per FTE on **Inputs**. Choose an industry segment or leave it blank for the generic profile. **Mapping** lets you override individual FTE counts and revenue allocation shares independently. Clear an override to restore its estimate. **Software** accepts either revenue-based estimates or both annual costs, including explicit zeros. The two cases calculate separately. The existing per-assessment Excel report remains a snapshot.
 

@@ -15,7 +15,7 @@ import TenantWorkspace from "./tenancy/Workspace";
 import { navigation } from "./tenancy/routing";
 import PortalLogin from "./PortalLogin";
 import AssessmentWizard from "./AssessmentWizard";
-import AccountManagement from "./AccountManagement";
+import AccountManagement, { ModelDownload } from "./AccountManagement";
 import AssessmentEditor from "./AssessmentEditor";
 import ModelManagement from "./models/ModelManagement";
 export default function AssessmentPortal() {
@@ -228,6 +228,11 @@ function Workspace({
               </a>
             )}
           </div>
+          {user.role === "analyst" && (
+            <div className="mt-6">
+              <ModelDownload />
+            </div>
+          )}
           {!busy && items.length === 0 && (
             <div className="mt-8 rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
               {user.role === "analyst"
